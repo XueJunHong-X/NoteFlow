@@ -40,7 +40,7 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 
 去 **[Releases](../../releases)** 下载 `NoteFlow-<版本>-win64.zip`。
 
-当前最新版本 **v0.1.2**：
+参赛提交版本为 **v0.1.1**；下表 **v0.1.2** 为赛后补丁版本（pre-release），不占 Releases 的 Latest 位置。
 
 | 项 | 值 |
 |---|---|
