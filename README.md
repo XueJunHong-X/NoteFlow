@@ -40,7 +40,18 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 
 去 **[Releases](../../releases)** 下载 `NoteFlow-<版本>-win64.zip`。
 
-参赛提交版本为 **v0.1.1**；下表 **v0.1.2** 为赛后补丁版本（pre-release），不占 Releases 的 Latest 位置。
+参赛提交版本为 **v0.1.1**；**v0.1.2** 为赛后补丁版本（pre-release），不占 Releases 的 Latest 位置。
+
+**参赛提交版本 v0.1.1**
+
+| 项 | 值 |
+|---|---|
+| 附件 | `NoteFlow-v0.1.1-win64.zip` |
+| 大小 | 84,926,042 字节（81.0 MiB） |
+| SHA-256 | `d6660dbc7ef093e1206a4af961cb4e18f02f04f2faf1f111906b3864e1be5e6a` |
+| 直链 | [NoteFlow-v0.1.1-win64.zip](https://github.com/XueJunHong-X/NoteFlow/releases/download/v0.1.1/NoteFlow-v0.1.1-win64.zip) |
+
+**赛后补丁版本 v0.1.2（pre-release）**
 
 | 项 | 值 |
 |---|---|
@@ -49,7 +60,7 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 | SHA-256 | `8776f967bb4b22d4549292a027b95ad32716151de764ba2ad901a186edc68bb9` |
 | 直链 | [NoteFlow-v0.1.2-win64.zip](https://github.com/XueJunHong-X/NoteFlow/releases/download/v0.1.2/NoteFlow-v0.1.2-win64.zip) |
 
-下载后可用 `Get-FileHash .\NoteFlow-v0.1.2-win64.zip -Algorithm SHA256` 核对完整性。
+下载后可用 `Get-FileHash .\NoteFlow-<版本>-win64.zip -Algorithm SHA256` 核对完整性。
 
 1. 解压 zip，得到一个 `NoteFlow` 文件夹（**不要只拷 exe**，`_internal` 是它的运行库）；
 2. 双击 `NoteFlow.exe`；
@@ -67,6 +78,10 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 1. 点右上角「**设置**」，填 API Key（接口地址与模型名已有默认值）；
 2. 点「**测试连接**」，看到「连接正常」；
 3. 保存后把模式开关拨到「**真实识别**」，再拖入文件或点「开始处理」。
+
+> 不知道怎么获取或填写 Key：设置页有「**说明书**」按钮，直接打开随包内置的离线说明书
+> （压缩包内 `NoteFlow\_internal\docs\byok-guide.html`）；在仓库里也可以打开
+> [`docs/byok-guide.html`](docs/byok-guide.html) 查看。
 
 真实识别需要联网，并且会消耗模型额度：**每页一次调用，实测 6–35 秒/页**。
 配置只保存在本机 `%APPDATA%\NoteFlow\config.json`，Windows 下 Key 经 DPAPI 按当前用户加密，不进仓库、不打进 exe；
@@ -101,6 +116,14 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 - 极少数机器缺少 VC++ 运行库时会提示缺少 `VCRUNTIME140.dll`，装一次
   [Microsoft Visual C++ 2015-2022 Redistributable (x64)] 即可；
 - 真实识别需要能访问模型接口的网络；离线示例完全不需要网络。
+
+### v0.1.2 相对 v0.1.1 改了什么
+
+- **纯 BYOK 说明书动线**：设置页新增「说明书」按钮，打开随包离线 HTML（`docs/byok-guide.html`）；Key 状态行显示末四位与验证时间；程序不内置、不代管任何 Key，也不把 Key 写进日志或打包产物。
+- **清理本地缓存更可信**：先扫描后执行、五项校验；只清理受管收件箱，vault / 演示环境 / 参赛材料 / 程序状态文件全部拒绝；OneDrive 同步目录只允许释放，删除只走回收站；释放后重读文件属性、确认已脱水才统计字节，修复了旧版把逻辑大小当本地占用而虚报「释放 0 B」的问题。
+- **界面修复**：设置页可滚动（100% / 125% 缩放下底部按钮不再被裁切）、导出对话框五个按钮样式统一、清理缓存窗口对齐、主界面按钮风格统一。
+
+识别、结构化、归档、索引、双链、导图与导出逻辑未改动，打包方式不变；完整说明见 [v0.1.2 release 说明](../../releases/tag/v0.1.2)。
 
 ---
 
