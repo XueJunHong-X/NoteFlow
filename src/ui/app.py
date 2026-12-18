@@ -27,6 +27,7 @@ from src.openers import open_ima, open_in_obsidian
 from . import theme as T
 from .cleanup_dialog import CleanupDialog
 from .export_dialog import ExportDialog
+from .review_view import ReviewView
 from .settings_dialog import SettingsDialog
 from .widgets import (
     Banner,
@@ -384,39 +385,18 @@ class NoteFlowApp:
 
     def _build_review_page(self, parent) -> tk.Frame:
         page = tk.Frame(parent, bg=T.BG)
-        card = Card(page, padding=22)
-        card.pack(fill="both", expand=True)
-        body = card.body
-
-        head = tk.Frame(body, bg=T.CARD)
-        head.pack(fill="x")
-        tk.Label(head, text="复盘", bg=T.CARD, fg=T.INK, font=T.display(20), anchor="w").pack(side="left")
-        tk.Label(
-            head,
-            text="第三批实现",
-            bg=T.WARN_SOFT,
-            fg=T.WARN,
-            font=T.f(8),
-            padx=T.px(8),
-            pady=T.px(2),
-        ).pack(side="right")
-        tk.Label(
-            body,
-            text="把做错的题、没吃透的知识点重新过一遍。",
-            bg=T.CARD,
-            fg=T.INK_SOFT,
-            font=T.f(9),
-            anchor="w",
-        ).pack(fill="x", pady=(T.px(4), T.px(12)))
-        tk.Frame(body, bg=T.BORDER, height=T.px(1)).pack(fill="x")
-
-        EmptyState(
-            body,
-            title="复盘页签本批只占位",
-            hint="第三批会在这里接入错题回顾、知识点复盘与每周总结；本批不提前写业务逻辑。",
-            bg=T.CARD,
-        ).pack(fill="both", expand=True)
+        self.review_view = ReviewView(
+            page,
+            vault_getter=lambda: Path(self.config.vault_dir),
+            manifest_dir_getter=lambda: Path(self.config.output_dir) / "manifests",
+            on_open_failures=self._open_recent_failures,
+        )
+        self.review_view.pack(fill="both", expand=True)
         return page
+
+    def _open_recent_failures(self) -> None:
+        """复盘页的失败入口：回到收件箱，失败面板就在主工作区。"""
+        self._show_page("inbox")
 
     def _build_library_page(self, parent) -> tk.Frame:
         page = tk.Frame(parent, bg=T.BG)
@@ -511,6 +491,8 @@ class NoteFlowApp:
             self.tabs.set_active(key)
         if key == "library":
             self._refresh_library()
+        elif key == "review" and hasattr(self, "review_view"):
+            self.review_view.refresh()
 
     def _on_root_configure(self, event) -> None:
         if event.widget is not self.root:
@@ -568,6 +550,8 @@ class NoteFlowApp:
         self.mode_switch.set_mode("real" if not self.config.is_offline else "offline")
         self._update_mode_ui()
         self._sync_welcome()
+        if hasattr(self, "review_view"):
+            self.review_view.refresh()
 
         if initial:
             repaired = getattr(self.config, "repaired", []) or []
@@ -1379,6 +1363,8 @@ class NoteFlowApp:
         self._refresh_recent_notes()
         if self._page == "library":
             self._refresh_library()
+        elif self._page == "review" and hasattr(self, "review_view"):
+            self.review_view.refresh()
 
     def _on_estimate(self, payload: dict) -> None:
         if payload.get("token") != self._estimate_token:
