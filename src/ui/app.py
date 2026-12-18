@@ -392,8 +392,8 @@ class NoteFlowApp:
         page = tk.Frame(parent, bg=T.BG)
         self.review_view = ReviewView(
             page,
-            vault_getter=lambda: Path(self.config.vault_dir),
-            manifest_dir_getter=lambda: Path(self.config.output_dir) / "manifests",
+            vault_getter=lambda: self._active_vault(),
+            manifest_dir_getter=lambda: self._active_manifest_dir(),
             failure_log_getter=lambda: Path(self.config.output_dir) / "failures.jsonl",
             on_open_failures=self._open_recent_failures,
         )
@@ -469,6 +469,10 @@ class NoteFlowApp:
         self.vault_label.pack(side="right")
         self._vault_tip = Tooltip(self.vault_label)
         tk.Label(right, text="笔记库", bg=T.BG, fg=T.INK_SOFT, font=T.f(8)).pack(side="right", padx=(0, T.px(6)))
+        # 演示视图的显式出口：无 Key 用户也能回到自己的笔记库
+        self.demo_exit_btn = RoundButton(
+            right, "返回我的笔记库", command=self._exit_demo_view, kind="ghost", height=24, font_size=8, padx=8
+        )
 
     def _build_footer(self) -> None:
         footer = tk.Frame(self.root, bg=T.BG)
@@ -554,10 +558,9 @@ class NoteFlowApp:
                     self.banner.show(f"目录创建失败：{getattr(self.config, key)}（{exc}）", "error")
         self.watch_label.configure(text=elide(self.config.watch_dir, 44))
         self._watch_tip.set_text(self.config.watch_dir)
-        # 切回真实模式即恢复配置里的 vault；演示产物只在上一次演示结束后临时覆盖
-        if not self.config.is_offline:
-            self._demo_vault = None
-            self._last_offline = False
+        # 保存设置/重新应用配置时无条件退出演示视图，避免路径改完仍显示 sample vault
+        self._demo_vault = None
+        self._last_offline = False
         self._refresh_vault_targets()
         self.mode_switch.set_mode("real" if not self.config.is_offline else "offline")
         self._update_mode_ui()
@@ -602,6 +605,30 @@ class NoteFlowApp:
         """当前界面应展示的 vault：最近一次演示优先，否则用配置里的真实 vault。"""
         return Path(self._demo_vault or self.config.vault_dir).expanduser()
 
+    def _active_manifest_dir(self) -> Path:
+        """演示视图下读演示清单，否则读配置 output/manifests。"""
+        if self._demo_vault is not None:
+            return self._demo_vault.parent / "manifests"
+        return Path(self.config.output_dir) / "manifests"
+
+    def _clear_demo_override(self) -> None:
+        """退出演示视图，恢复配置里的真实 vault，并刷新依赖 vault 的界面。"""
+        self._demo_vault = None
+        self._sample_running = False
+        self._last_offline = False
+        self._refresh_vault_targets()
+        self._refresh_recent_notes()
+        if self._page == "library":
+            self._refresh_library()
+        elif self._page == "review" and hasattr(self, "review_view"):
+            self.review_view.refresh()
+
+    def _exit_demo_view(self) -> None:
+        if self._demo_vault is None and not self._sample_running:
+            return
+        self._clear_demo_override()
+        self.banner.show("已退出演示视图，回到我的笔记库。", "info", auto_hide_ms=6000)
+
     def _offline_badge_text(self) -> str:
         if self._demo_vault is not None:
             return "演示产物 · 非真实识别"
@@ -628,6 +655,11 @@ class NoteFlowApp:
         if hasattr(self, "_library_path_label"):
             self._library_path_label.configure(text=elide(prefix + str(vault), 72))
             self._library_tip.set_text(prefix + str(vault))
+        if hasattr(self, "demo_exit_btn"):
+            if self._demo_vault is not None:
+                self.demo_exit_btn.pack(side="right", padx=(T.px(4), 0))
+            else:
+                self.demo_exit_btn.pack_forget()
         self._refresh_offline_badge()
 
     def _update_mode_ui(self) -> None:
@@ -655,14 +687,9 @@ class NoteFlowApp:
         self.config.offline_mode = mode == "offline"
         self._save_config()
         self.mode_switch.set_mode("real" if not self.config.is_offline else "offline")
-        if not self.config.is_offline and self._demo_vault is not None:
-            # 切回真实识别：撤回演示产物覆盖，笔记库/最近笔记恢复真实 vault
-            self._demo_vault = None
-            self._last_offline = False
-            self._refresh_vault_targets()
-            self._refresh_recent_notes()
-            if self._page == "library":
-                self._refresh_library()
+        if not self.config.is_offline:
+            # 切回真实识别：无条件清掉演示视图与离线提示，避免无 Key 用户被锁在演示产物
+            self._clear_demo_override()
         self._update_mode_ui()
         if self.config.is_offline:
             self.log_panel.append("INFO", "已切换到离线示例模式，接下来不会调用模型。")
@@ -729,7 +756,7 @@ class NoteFlowApp:
                 return
             dialog = ExportDialog(
                 self.root,
-                Path(self.config.vault_dir).expanduser(),
+                self._active_vault(),
                 latest_note=Path(self._last_note) if self._last_note else None,
                 on_event=self._on_export_event,
             )
@@ -921,13 +948,7 @@ class NoteFlowApp:
         self._started_at = time.time()
         self._reset_task_ui()
         # 处理自有文件即回到配置里的真实 vault，演示产物覆盖随之失效
-        self._demo_vault = None
-        self._sample_running = False
-        self._last_offline = False
-        self._refresh_vault_targets()
-        self._refresh_recent_notes()
-        if self._page == "library":
-            self._refresh_library()
+        self._clear_demo_override()
         self.drop.set_queue([path.name for path in paths])
         self.current_label.configure(text=f"准备处理 {len(paths)} 个文件…", fg=T.INK)
         self.estimate_label.configure(text=self._estimate_text(estimate, source_label))
@@ -936,7 +957,7 @@ class NoteFlowApp:
         self.log_panel.append(
             "INFO",
             f"开始处理 {len(paths)} 个文件 · 预计 {estimate.pages} 页"
-            + ("（离线演示，不消耗 API）" if estimate.calls == 0 else f" / {estimate.calls} 次调用"),
+            + (" · 离线示例模式，不调用模型（结果非真实识别）" if estimate.calls == 0 else f" / {estimate.calls} 次调用"),
         )
         if not self.controller.start_batch(paths):
             self.task_state.configure(text="空闲", fg=T.MUTED)
@@ -946,7 +967,7 @@ class NoteFlowApp:
         if estimate.files == 0:
             return "没有可处理的文件"
         if estimate.calls == 0:
-            return f"{label} {estimate.files} 个文件 · 预计 {estimate.pages} 页 · 离线演示，不消耗 API"
+            return f"{label} {estimate.files} 个文件 · 预计 {estimate.pages} 页 · 离线示例模式，不调用模型（结果非真实识别）"
         low = max(int(estimate.calls * 6 / 60), 1)
         high = max(int(estimate.calls * 35 / 60), low + 1)
         return f"{label} {estimate.files} 个文件 · 预计 {estimate.pages} 页 / {estimate.calls} 次调用 · 约 {low}–{high} 分钟"
@@ -974,13 +995,7 @@ class NoteFlowApp:
         self._done_pages = 0
         self._started_at = time.time()
         self._reset_task_ui()
-        self._demo_vault = None
-        self._sample_running = False
-        self._last_offline = False
-        self._refresh_vault_targets()
-        self._refresh_recent_notes()
-        if self._page == "library":
-            self._refresh_library()
+        self._clear_demo_override()
         self.current_label.configure(text="等待新文件…", fg=T.INK_SOFT)
         if self.controller.start_watch():
             self.banner.show(
@@ -1034,6 +1049,8 @@ class NoteFlowApp:
         self._done_pages = 0
         self._started_at = time.time()
         self._reset_task_ui()
+        # 重试同样是处理自有文件：先退出演示视图，结果写回配置 vault
+        self._clear_demo_override()
         self.current_label.configure(text=f"重试 {len(sources)} 个失败文件…", fg=T.INK)
         self.controller.retry_failures()
 
@@ -1525,7 +1542,7 @@ class NoteFlowApp:
             return
         if payload.get("offline"):
             self.estimate_label.configure(
-                text=f"收件箱 {files} 个文件 · 预计 {payload.get('pages', 0)} 页 · 离线演示，不消耗 API"
+                text=f"收件箱 {files} 个文件 · 预计 {payload.get('pages', 0)} 页 · 离线示例模式，不调用模型（结果非真实识别）"
             )
         else:
             calls = payload.get("calls", 0)
