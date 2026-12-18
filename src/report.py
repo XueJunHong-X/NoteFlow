@@ -25,7 +25,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from src.organizer import split_frontmatter
+from src.organizer import _io_path, _logical_path, _scan_root, split_frontmatter
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ DEFAULT_TREND_MONTHS = 6
 def _read_text(path: Path) -> str | None:
     """只读打开文本；编码错误、权限错误都返回 None。"""
     try:
-        return path.read_text(encoding="utf-8-sig")
+        return _io_path(path).read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError):
         return None
 
@@ -140,15 +140,20 @@ def shift_month(month: str, delta: int) -> str:
 
 
 def _iter_markdown(vault: Path) -> Iterable[Path]:
-    """遍历 vault 下的 Markdown；跳过隐藏目录与读取失败的目录。"""
-    def ignore(_exc: OSError) -> None:
-        return None
-
-    for root, dirs, files in os.walk(vault, onerror=ignore):
-        dirs[:] = sorted(name for name in dirs if not name.startswith("."))
-        for name in sorted(files):
-            if name.lower().endswith(".md"):
-                yield Path(root) / name
+    """遍历 vault 下的 Markdown；跳过隐藏目录，并使用 Windows 长路径入口。"""
+    try:
+        entries = _scan_root(vault).rglob("*.md")
+        for entry in entries:
+            path = _logical_path(entry)
+            try:
+                relative = path.relative_to(vault)
+            except ValueError:
+                relative = path
+            if any(part.startswith(".") for part in relative.parts[:-1]):
+                continue
+            yield path
+    except OSError:
+        return
 
 
 def _path_keys(value: str) -> list[str]:
@@ -180,7 +185,7 @@ def _normal_note_path(path: Path) -> str:
 def _collect_notes(vault: Path) -> list[dict[str, Any]]:
     """读取 vault 中所有可统计笔记；索引页、导图页、概念页不计入。"""
     notes: list[dict[str, Any]] = []
-    if not vault.is_dir():
+    if not _io_path(vault).is_dir():
         return notes
 
     for path in _iter_markdown(vault):
@@ -224,10 +229,10 @@ def _collect_notes(vault: Path) -> list[dict[str, Any]]:
 
 def _load_manifests(manifest_dir: Path | None) -> list[dict[str, Any]]:
     """只读加载清单 JSON；不触发 schema 迁移，不写回任何文件。"""
-    if manifest_dir is None or not manifest_dir.is_dir():
+    if manifest_dir is None or not _io_path(manifest_dir).is_dir():
         return []
     records: list[dict[str, Any]] = []
-    for path in sorted(manifest_dir.glob("*.json")):
+    for path in sorted(_scan_root(manifest_dir).glob("*.json")):
         text = _read_text(path)
         if text is None:
             continue
@@ -833,7 +838,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"参数错误：{exc}", file=sys.stderr)
         return 2
 
-    if not vault.is_dir():
+    if not _io_path(vault).is_dir():
         print(f"vault 不存在或不是目录：{vault}", file=sys.stderr)
         return 2
 
