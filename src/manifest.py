@@ -195,22 +195,51 @@ def read_manifest(output_dir: Path, source_id: str) -> dict[str, Any] | None:
     return None
 
 
-def already_done(output_dir: Path, source: Path, *, digest: str | None = None) -> bool:
-    """同一来源文件（sha256 一致）且上次状态为 done 时，跳过重复处理。
+def _done_by_digest(output_dir: Path, digest: str) -> bool:
+    """内容索引：manifest 目录里是否存在同 sha256 且 done 的记录。
 
-    source_id 路径指纹仍然保留：先按它找到清单，再用内容摘要确认“文件确实没变”。
+    路径指纹会随复制/改名变化，但「同一份内容已经完整处理过」不应重复识别、重复计费。
+    """
+    if not digest:
+        return False
+    directory = manifest_dir(Path(output_dir))
+    if not directory.is_dir():
+        return False
+    for path in sorted(directory.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        # 清单名必须与内部 source_id 一致；错名/损坏文件不能作为内容索引命中
+        if data.get("source_id") != path.stem:
+            continue
+        if data.get("status") != contracts.STATUS_DONE:
+            continue
+        if str(data.get("source_sha256") or "") == digest:
+            return True
+    return False
+
+
+def already_done(output_dir: Path, source: Path, *, digest: str | None = None) -> bool:
+    """同一份内容且上次状态为 done 时，跳过重复处理。
+
+    先按 source_id 路径指纹命中（兼容旧清单），再用 source_sha256 确认内容确实没变；
+    路径指纹没命中时（同内容换名复制）再查一次内容索引，避免重复识别与计费。
     没有摘要的旧清单不会命中，避免把没处理完的文件误判成已完成。
     """
     try:
         source = Path(source)
-        source_id = source_id_for(source)
-        record = read_manifest(Path(output_dir), source_id)
-        if not record or record.get("status") != contracts.STATUS_DONE:
-            return False
-        recorded = str(record.get("source_sha256") or "")
-        if not recorded:
-            return False
         current = digest if digest is not None else storage.sha256_file(source)
-        return current == recorded
+        source_id = source_id_for(source)
     except OSError:
         return False
+
+    record = read_manifest(Path(output_dir), source_id)
+    if record and record.get("status") == contracts.STATUS_DONE:
+        recorded = str(record.get("source_sha256") or "")
+        if recorded and recorded == current:
+            return True
+
+    return _done_by_digest(Path(output_dir), current)
