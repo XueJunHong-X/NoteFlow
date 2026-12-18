@@ -1,4 +1,11 @@
-"""主窗口：只负责布局与事件，所有处理都交给 Controller。"""
+"""主窗口：顶栏三页签（收件箱 / 复盘 / 笔记库），只负责布局与事件，处理交给 Controller。
+
+v0.2 布局要点：
+- 顶栏 72px，页签切换不改业务流程，三个页面共用同一套 Controller；
+- 收件箱是主工作区，右栏放最近笔记与折叠日志；
+- 路径条降级到窗口底部，不抢首屏注意力；
+- ≥1180 左 3 右 2，900–1180 单栏堆叠，<900 隐藏最近笔记。
+"""
 
 from __future__ import annotations
 
@@ -21,9 +28,28 @@ from . import theme as T
 from .cleanup_dialog import CleanupDialog
 from .export_dialog import ExportDialog
 from .settings_dialog import SettingsDialog
-from .widgets import Banner, Card, DropZone, FailurePanel, LogPanel, ModeSwitch, ProgressBar, RoundButton, elide
+from .widgets import (
+    Banner,
+    Card,
+    DropZone,
+    EmptyState,
+    ErrorState,
+    FailurePanel,
+    LoadingState,
+    LogPanel,
+    ModeSwitch,
+    ProgressBar,
+    RecentNotes,
+    RoundButton,
+    ScrollFrame,
+    TabBar,
+    Tooltip,
+    elide,
+)
 
 logger = logging.getLogger(__name__)
+
+PAGES = (("inbox", "收件箱"), ("review", "复盘"), ("library", "笔记库"))
 
 
 def _blend(start: str, end: str, ratio: float) -> str:
@@ -57,6 +83,10 @@ class NoteFlowApp:
         self._export_dialog: ExportDialog | None = None
         self._cleanup_dialog: CleanupDialog | None = None
         self._scale = 1.0
+        # 页签与响应式布局
+        self._page = "inbox"
+        self._layout_mode = ""
+        self._welcome_visible = False
         # 并发反馈：档位、限流提示的淡出进度，以及 ETA 的速率估计
         self._concurrency_prev: int | None = None
         self._concurrency_render: tuple[str, str] = ("", "")
@@ -68,17 +98,21 @@ class NoteFlowApp:
         self._install_logging()
         self._build_window()
         self._build_header()
-        self._build_path_strip()
         self.banner = Banner(self.root)
         self._build_body()
         self.banner.set_anchor(self._body)
+        self._build_path_strip()
         self._build_footer()
         self._hook_drop()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.bind("<Configure>", self._on_root_configure, add="+")
 
         self._apply_config(initial=True)
+        self._show_page("inbox")
+        self.root.after(10, lambda: self._apply_layout(self.root.winfo_width()))
         self.root.after(80, self._poll)
         self.root.after(260, self._refresh_estimate_async)
+        self.root.after(320, self._refresh_recent_notes)
 
     # ================= 构建界面 =================
 
@@ -94,10 +128,10 @@ class NoteFlowApp:
         x = max((screen_w - width) // 2, 0)
         y = max((screen_h - height) // 2 - T.px(12), 0)
         root.geometry(f"{width}x{height}+{x}+{y}")
-        root.minsize(T.px(1040), T.px(740))
+        root.minsize(T.px(1024), T.px(680))
 
     def _build_header(self) -> None:
-        header = tk.Frame(self.root, bg=T.CARD, height=T.px(64))
+        header = tk.Frame(self.root, bg=T.CARD, height=T.px(72))
         header.pack(fill="x")
         header.pack_propagate(False)
         tk.Frame(self.root, bg=T.BORDER, height=T.px(1)).pack(fill="x")
@@ -105,23 +139,26 @@ class NoteFlowApp:
         inner = tk.Frame(header, bg=T.CARD)
         inner.pack(fill="both", expand=True, padx=T.px(22))
 
-        logo_size = T.px(34)
+        logo_size = T.px(36)
         logo = tk.Canvas(inner, width=logo_size, height=logo_size, bg=T.CARD, highlightthickness=0, bd=0)
         T.draw_round_rect(logo, 1, 1, logo_size - 1, logo_size - 1, T.px(9), fill=T.ACCENT, outline="")
-        logo.create_text(logo_size / 2, logo_size / 2, text="N", fill="#FFFFFF", font=T.f(14, "bold"))
+        logo.create_text(logo_size / 2, logo_size / 2, text="N", fill="#FFFFFF", font=T.f(15, "bold"))
         logo.pack(side="left")
 
         titles = tk.Frame(inner, bg=T.CARD)
         titles.pack(side="left", padx=(T.px(10), 0))
-        tk.Label(titles, text="NoteFlow", bg=T.CARD, fg=T.INK, font=T.f(13, "bold"), anchor="w").pack(anchor="w")
+        tk.Label(titles, text="NoteFlow", bg=T.CARD, fg=T.INK, font=T.display(14), anchor="w").pack(anchor="w")
         tk.Label(
             titles,
             text="手写笔记丢进来，自动变成可检索的电子笔记",
             bg=T.CARD,
-            fg=T.MUTED,
-            font=T.f(9),
+            fg=T.INK_SOFT,
+            font=T.f(8),
             anchor="w",
         ).pack(anchor="w")
+
+        self.tabs = TabBar(inner, PAGES, self._on_tab_change)
+        self.tabs.pack(side="left", padx=(T.px(26), 0))
 
         settings = RoundButton(inner, "设置", command=self._open_settings, kind="secondary", height=34, font_size=9)
         settings.pack(side="right")
@@ -130,43 +167,38 @@ class NoteFlowApp:
         self.mode_switch = ModeSwitch(inner, on_change=self._on_mode_change, mode="offline")
         self.mode_switch.pack(side="right", padx=(0, T.px(10)))
 
-    def _build_path_strip(self) -> None:
-        strip = tk.Frame(self.root, bg=T.BG)
-        strip.pack(fill="x", padx=T.px(22), pady=(T.px(8), T.px(4)))
-
-        left = tk.Frame(strip, bg=T.BG)
-        left.pack(side="left")
-        tk.Label(left, text="收件箱", bg=T.BG, fg=T.MUTED, font=T.f(8), anchor="w").pack(side="left")
-        self.watch_label = tk.Label(left, text="", bg=T.BG, fg=T.INK_SOFT, font=T.f(9), anchor="w", width=46)
-        self.watch_label.pack(side="left", padx=(T.px(6), T.px(4)))
-        RoundButton(left, "更改", command=self._change_watch_dir, kind="ghost", height=24, font_size=8, padx=8).pack(
-            side="left"
-        )
-
-        right = tk.Frame(strip, bg=T.BG)
-        right.pack(side="right")
-        RoundButton(right, "打开", command=self._open_vault, kind="ghost", height=24, font_size=8, padx=8).pack(
-            side="right", padx=(T.px(4), 0)
-        )
-        self.vault_label = tk.Label(right, text="", bg=T.BG, fg=T.INK_SOFT, font=T.f(9), anchor="e", width=40)
-        self.vault_label.pack(side="right")
-        tk.Label(right, text="笔记库", bg=T.BG, fg=T.MUTED, font=T.f(8)).pack(side="right", padx=(0, T.px(6)))
-
     def _build_body(self) -> None:
         body = tk.Frame(self.root, bg=T.BG)
-        body.pack(fill="both", expand=True, padx=T.px(22), pady=(T.px(2), 0))
+        body.pack(fill="both", expand=True, padx=T.px(22), pady=(T.px(10), 0))
         self._body = body
         body.grid_rowconfigure(0, weight=1)
-        body.grid_columnconfigure(0, weight=3, minsize=T.px(560))
-        body.grid_columnconfigure(1, weight=2, minsize=T.px(360))
+        body.grid_columnconfigure(0, weight=1)
 
-        left = tk.Frame(body, bg=T.BG)
+        self._pages: dict[str, tk.Frame] = {
+            "inbox": self._build_inbox_page(body),
+            "review": self._build_review_page(body),
+            "library": self._build_library_page(body),
+        }
+        for page in self._pages.values():
+            page.grid(row=0, column=0, sticky="nsew")
+            page.grid_remove()
+
+    def _build_inbox_page(self, parent) -> tk.Frame:
+        scroll = ScrollFrame(parent)
+        inner = scroll.body
+        left = tk.Frame(inner, bg=T.BG)
+        right = tk.Frame(inner, bg=T.BG)
+        self._inbox_inner = inner
+        self._inbox_left = left
+        self._inbox_right = right
         left.grid(row=0, column=0, sticky="nsew", padx=(0, T.px(12)))
-        right = tk.Frame(body, bg=T.BG)
         right.grid(row=0, column=1, sticky="nsew")
+        right.grid_columnconfigure(0, weight=1)
+
+        self._build_welcome(left)
 
         self.drop = DropZone(left, self._choose_files, self._choose_folder)
-        self.drop.pack(fill="x")
+        self.drop.pack(fill="x", pady=(T.px(12), 0))
 
         actions = tk.Frame(left, bg=T.BG)
         actions.pack(fill="x", pady=(T.px(12), 0))
@@ -217,12 +249,12 @@ class NoteFlowApp:
             line,
             text="还没有开始：拖入文件，或点“开始处理”",
             bg=T.CARD,
-            fg=T.MUTED,
+            fg=T.INK_SOFT,
             font=T.f(9),
             anchor="w",
         )
         self.current_label.pack(side="left", fill="x", expand=True)
-        self.pct_label = tk.Label(line, text="0%", bg=T.CARD, fg=T.ACCENT, font=T.f(10, "bold"))
+        self.pct_label = tk.Label(line, text="0%", bg=T.CARD, fg=T.ACCENT_HOVER, font=T.num(10, "bold"))
         self.pct_label.pack(side="right")
         self.concurrency_label = tk.Label(line, text="", bg=T.CARD, fg=T.MUTED, font=T.f(9))
         self.concurrency_label.pack(side="right", padx=(0, T.px(10)))
@@ -232,7 +264,7 @@ class NoteFlowApp:
             text="文件 0/0 · 页 0 · 失败 0 · 用时 00:00",
             bg=T.CARD,
             fg=T.MUTED,
-            font=T.f(9),
+            font=T.num(9),
             anchor="w",
         )
         self.meta_label.pack(fill="x", pady=(T.px(6), 0))
@@ -240,7 +272,7 @@ class NoteFlowApp:
         bottom = tk.Frame(tb, bg=T.CARD)
         bottom.pack(fill="x", pady=(T.px(4), 0))
         self.estimate_label = tk.Label(
-            bottom, text="正在估算收件箱…", bg=T.CARD, fg=T.MUTED_LIGHT, font=T.f(8), anchor="w"
+            bottom, text="正在估算收件箱…", bg=T.CARD, fg=T.INK_SOFT, font=T.f(8), anchor="w"
         )
         self.estimate_label.pack(side="left")
         self.btn_recent = RoundButton(
@@ -252,14 +284,41 @@ class NoteFlowApp:
         self.failure_panel = FailurePanel(failure_card.body, self._retry_failed)
         self.failure_panel.pack(fill="x")
 
-        log_card = Card(right)
-        log_card.pack(fill="both", expand=True)
-        self.log_panel = LogPanel(log_card.body, height=14)
+        # ---- 右栏：最近笔记 / 折叠日志 / 小贴士 ----
+        self.recent_card = Card(right, padding=14)
+        self.recent_card.grid(row=0, column=0, sticky="ew")
+        recent_head = tk.Frame(self.recent_card.body, bg=T.CARD)
+        recent_head.pack(fill="x")
+        tk.Label(recent_head, text="最近笔记", bg=T.CARD, fg=T.INK, font=T.f(11, "bold")).pack(side="left")
+        RoundButton(
+            recent_head,
+            "查看全部",
+            command=lambda: self._show_page("library"),
+            kind="ghost",
+            height=24,
+            font_size=8,
+            padx=8,
+        ).pack(side="right")
+        self.recent_notes = RecentNotes(self.recent_card.body, self._open_recent_path, limit=3)
+        self.recent_notes.pack(fill="x", pady=(T.px(6), 0))
+        RoundButton(
+            self.recent_card.body,
+            "在 Obsidian 中打开",
+            command=self._open_in_obsidian,
+            kind="violet",
+            icon="obsidian",
+            height=32,
+            font_size=9,
+        ).pack(fill="x", pady=(T.px(8), 0))
+
+        self._log_card = Card(right, padding=14)
+        self._log_card.grid(row=1, column=0, sticky="ew", pady=(T.px(12), 0))
+        self.log_panel = LogPanel(self._log_card.body, height=12, collapsed=True)
         self.log_panel.pack(fill="both", expand=True)
 
-        tips_card = Card(right)
-        tips_card.pack(fill="x", pady=(T.px(12), 0))
-        tk.Label(tips_card.body, text="小贴士", bg=T.CARD, fg=T.INK, font=T.f(11, "bold"), anchor="w").pack(fill="x")
+        self._tips_card = Card(right, padding=14)
+        self._tips_card.grid(row=2, column=0, sticky="ew", pady=(T.px(12), 0))
+        tk.Label(self._tips_card.body, text="小贴士", bg=T.CARD, fg=T.INK, font=T.f(11, "bold"), anchor="w").pack(fill="x")
         tips = (
             "• 真实识别每页调用一次模型，通常 6–35 秒\n"
             "• 拖入文件夹会把它设为收件箱\n"
@@ -267,20 +326,164 @@ class NoteFlowApp:
             "• 离线示例不联网，结果仅用于演示"
         )
         tk.Label(
-            tips_card.body,
+            self._tips_card.body,
             text=tips,
             bg=T.CARD,
-            fg=T.MUTED,
+            fg=T.INK_SOFT,
             font=T.f(8),
             justify="left",
             anchor="w",
             wraplength=T.px(320),
         ).pack(fill="x", pady=(T.px(6), 0))
 
+        return scroll
+
+    def _build_welcome(self, parent) -> None:
+        card = Card(parent, padding=18)
+        card.pack(fill="x")
+        self._welcome = card
+        self._welcome_visible = True
+        body = card.body
+
+        top = tk.Frame(body, bg=T.CARD)
+        top.pack(fill="x")
+        tk.Label(top, text="三步开始", bg=T.CARD, fg=T.INK, font=T.display(15), anchor="w").pack(side="left")
+        RoundButton(
+            top, "知道了", command=self._dismiss_welcome, kind="ghost", height=26, font_size=8, padx=10
+        ).pack(side="right")
+
+        steps = tk.Frame(body, bg=T.CARD)
+        steps.pack(fill="x", pady=(T.px(10), 0))
+        entries = (
+            ("拖入笔记", "图片、PDF、.goodnotes 都可以；整段文件夹也行"),
+            ("自动识别", "标题层级、重点、箭头与公式一次还原"),
+            ("归档到 Obsidian", "课程索引、总览与跨笔记双链自动刷新"),
+        )
+        for index, (title, desc) in enumerate(entries):
+            column = tk.Frame(steps, bg=T.CARD)
+            column.pack(side="left", fill="x", expand=True, padx=(0, T.px(14) if index < 2 else 0))
+            marker = tk.Canvas(column, width=T.px(24), height=T.px(24), bg=T.CARD, highlightthickness=0, bd=0)
+            marker.pack(anchor="w")
+            T.draw_round_rect(marker, 1, 1, T.px(23), T.px(23), T.px(12), fill=T.ACCENT_SOFT, outline="")
+            marker.create_text(
+                T.px(12), T.px(12), text=str(index + 1), fill=T.ACCENT_HOVER, font=T.f(9, "bold")
+            )
+            tk.Label(column, text=title, bg=T.CARD, fg=T.INK, font=T.f(9, "bold"), anchor="w").pack(
+                fill="x", pady=(T.px(4), 0)
+            )
+            tk.Label(
+                column,
+                text=desc,
+                bg=T.CARD,
+                fg=T.INK_SOFT,
+                font=T.f(8),
+                justify="left",
+                anchor="w",
+                wraplength=T.px(190),
+            ).pack(fill="x")
+
+    def _build_review_page(self, parent) -> tk.Frame:
+        page = tk.Frame(parent, bg=T.BG)
+        card = Card(page, padding=22)
+        card.pack(fill="both", expand=True)
+        body = card.body
+
+        head = tk.Frame(body, bg=T.CARD)
+        head.pack(fill="x")
+        tk.Label(head, text="复盘", bg=T.CARD, fg=T.INK, font=T.display(20), anchor="w").pack(side="left")
+        tk.Label(
+            head,
+            text="第三批实现",
+            bg=T.WARN_SOFT,
+            fg=T.WARN,
+            font=T.f(8),
+            padx=T.px(8),
+            pady=T.px(2),
+        ).pack(side="right")
+        tk.Label(
+            body,
+            text="把做错的题、没吃透的知识点重新过一遍。",
+            bg=T.CARD,
+            fg=T.INK_SOFT,
+            font=T.f(9),
+            anchor="w",
+        ).pack(fill="x", pady=(T.px(4), T.px(12)))
+        tk.Frame(body, bg=T.BORDER, height=T.px(1)).pack(fill="x")
+
+        EmptyState(
+            body,
+            title="复盘页签本批只占位",
+            hint="第三批会在这里接入错题回顾、知识点复盘与每周总结；本批不提前写业务逻辑。",
+            bg=T.CARD,
+        ).pack(fill="both", expand=True)
+        return page
+
+    def _build_library_page(self, parent) -> tk.Frame:
+        page = tk.Frame(parent, bg=T.BG)
+        head_card = Card(page, padding=18)
+        head_card.pack(fill="x")
+        head = tk.Frame(head_card.body, bg=T.CARD)
+        head.pack(fill="x")
+        tk.Label(head, text="笔记库", bg=T.CARD, fg=T.INK, font=T.display(18), anchor="w").pack(side="left")
+        buttons = tk.Frame(head, bg=T.CARD)
+        buttons.pack(side="right")
+        RoundButton(
+            buttons, "刷新", command=self._refresh_library, kind="ghost", height=30, font_size=9, padx=10
+        ).pack(side="right", padx=(T.px(6), 0))
+        RoundButton(
+            buttons, "打开文件夹", command=self._open_vault, kind="secondary", icon="folder", height=30, font_size=9
+        ).pack(side="right", padx=(T.px(6), 0))
+        RoundButton(
+            buttons,
+            "在 Obsidian 中打开",
+            command=self._open_in_obsidian,
+            kind="violet",
+            icon="obsidian",
+            height=30,
+            font_size=9,
+        ).pack(side="right")
+
+        path_row = tk.Frame(head_card.body, bg=T.CARD)
+        path_row.pack(fill="x", pady=(T.px(8), 0))
+        self._library_path_label = tk.Label(
+            path_row, text="", bg=T.CARD, fg=T.INK_SOFT, font=T.f(8), anchor="w"
+        )
+        self._library_path_label.pack(side="left", fill="x", expand=True)
+        self._library_tip = Tooltip(self._library_path_label)
+
+        self._library_state_host = tk.Frame(page, bg=T.BG)
+        self._library_state_host.pack(fill="both", expand=True, pady=(T.px(12), 0))
+        return page
+
+    def _build_path_strip(self) -> None:
+        """路径条降级到底部：日常不抢注意力，需要改收件箱时再下来看。"""
+        strip = tk.Frame(self.root, bg=T.BG)
+        strip.pack(fill="x", padx=T.px(22), pady=(T.px(6), 0))
+
+        left = tk.Frame(strip, bg=T.BG)
+        left.pack(side="left")
+        tk.Label(left, text="收件箱", bg=T.BG, fg=T.INK_SOFT, font=T.f(8), anchor="w").pack(side="left")
+        self.watch_label = tk.Label(left, text="", bg=T.BG, fg=T.INK_SOFT, font=T.f(8), anchor="w", width=44)
+        self.watch_label.pack(side="left", padx=(T.px(6), T.px(4)))
+        self._watch_tip = Tooltip(self.watch_label)
+        RoundButton(left, "更改", command=self._change_watch_dir, kind="ghost", height=24, font_size=8, padx=8).pack(
+            side="left"
+        )
+
+        right = tk.Frame(strip, bg=T.BG)
+        right.pack(side="right")
+        RoundButton(right, "打开", command=self._open_vault, kind="ghost", height=24, font_size=8, padx=8).pack(
+            side="right", padx=(T.px(4), 0)
+        )
+        self.vault_label = tk.Label(right, text="", bg=T.BG, fg=T.INK_SOFT, font=T.f(8), anchor="e", width=40)
+        self.vault_label.pack(side="right")
+        self._vault_tip = Tooltip(self.vault_label)
+        tk.Label(right, text="笔记库", bg=T.BG, fg=T.INK_SOFT, font=T.f(8)).pack(side="right", padx=(0, T.px(6)))
+
     def _build_footer(self) -> None:
         footer = tk.Frame(self.root, bg=T.BG)
-        footer.pack(fill="x", padx=T.px(22), pady=(T.px(8), T.px(10)))
-        self.status_label = tk.Label(footer, text="就绪", bg=T.BG, fg=T.MUTED, font=T.f(8), anchor="w")
+        footer.pack(fill="x", padx=T.px(22), pady=(T.px(6), T.px(10)))
+        self.status_label = tk.Label(footer, text="就绪", bg=T.BG, fg=T.INK_SOFT, font=T.f(8), anchor="w")
         self.status_label.pack(side="left")
         tk.Label(
             footer,
@@ -289,6 +492,61 @@ class NoteFlowApp:
             fg=T.MUTED_LIGHT,
             font=T.f(8),
         ).pack(side="right")
+
+    # ================= 页签与响应式 =================
+
+    def _on_tab_change(self, key: str) -> None:
+        self._show_page(key)
+
+    def _show_page(self, key: str) -> None:
+        if key not in self._pages:
+            return
+        self._page = key
+        for name, page in self._pages.items():
+            if name == key:
+                page.grid()
+            else:
+                page.grid_remove()
+        if hasattr(self, "tabs"):
+            self.tabs.set_active(key)
+        if key == "library":
+            self._refresh_library()
+
+    def _on_root_configure(self, event) -> None:
+        if event.widget is not self.root:
+            return
+        self._apply_layout(event.width)
+
+    def _apply_layout(self, width: int) -> None:
+        """≥1180 左 3 右 2；900–1180 单栏堆叠；<900 再隐藏最近笔记。"""
+        if not hasattr(self, "_inbox_inner"):
+            return
+        if width >= T.px(1180):
+            mode = "wide"
+        elif width >= T.px(900):
+            mode = "stack"
+        else:
+            mode = "tight"
+        if mode == self._layout_mode:
+            return
+        self._layout_mode = mode
+
+        left, right, inner = self._inbox_left, self._inbox_right, self._inbox_inner
+        if mode == "wide":
+            inner.grid_columnconfigure(0, weight=3, minsize=T.px(560))
+            inner.grid_columnconfigure(1, weight=2, minsize=T.px(360))
+            left.grid_configure(row=0, column=0, columnspan=1, sticky="nsew", padx=(0, T.px(12)), pady=0)
+            right.grid_configure(row=0, column=1, columnspan=1, sticky="nsew", padx=0, pady=0)
+        else:
+            inner.grid_columnconfigure(0, weight=1, minsize=0)
+            inner.grid_columnconfigure(1, weight=0, minsize=0)
+            left.grid_configure(row=0, column=0, columnspan=2, sticky="ew", padx=0, pady=0)
+            right.grid_configure(row=1, column=0, columnspan=2, sticky="ew", padx=0, pady=(T.px(12), 0))
+
+        if mode == "tight":
+            self.recent_card.grid_remove()
+        else:
+            self.recent_card.grid()
 
     # ================= 配置 =================
 
@@ -300,10 +558,16 @@ class NoteFlowApp:
             except OSError as exc:
                 if initial:
                     self.banner.show(f"目录创建失败：{getattr(self.config, key)}（{exc}）", "error")
-        self.watch_label.configure(text=elide(self.config.watch_dir, 46))
+        self.watch_label.configure(text=elide(self.config.watch_dir, 44))
+        self._watch_tip.set_text(self.config.watch_dir)
         self.vault_label.configure(text=elide(self.config.vault_dir, 40))
+        self._vault_tip.set_text(self.config.vault_dir)
+        if hasattr(self, "_library_path_label"):
+            self._library_path_label.configure(text=elide(self.config.vault_dir, 72))
+            self._library_tip.set_text(self.config.vault_dir)
         self.mode_switch.set_mode("real" if not self.config.is_offline else "offline")
         self._update_mode_ui()
+        self._sync_welcome()
 
         if initial:
             repaired = getattr(self.config, "repaired", []) or []
@@ -317,6 +581,23 @@ class NoteFlowApp:
                     "还没有配置 API Key，当前只能离线演示。点右上角“设置”填入 Key 后即可真实识别。",
                     "warn",
                 )
+
+    def _sync_welcome(self) -> None:
+        """欢迎卡跟随 config.json：关过就不再出现，也不重复插入布局。"""
+        if not hasattr(self, "_welcome"):
+            return
+        dismissed = bool(getattr(self.config, "welcome_dismissed", False))
+        if dismissed and self._welcome_visible:
+            self._welcome.pack_forget()
+            self._welcome_visible = False
+        elif not dismissed and not self._welcome_visible:
+            self._welcome.pack(fill="x", before=self.drop)
+            self._welcome_visible = True
+
+    def _dismiss_welcome(self) -> None:
+        self.config.welcome_dismissed = True
+        self._save_config()
+        self._sync_welcome()
 
     def _update_mode_ui(self) -> None:
         if self.config.is_offline:
@@ -360,6 +641,7 @@ class NoteFlowApp:
         self.log_panel.append("SUCCESS", "设置已保存。")
         self.banner.show("设置已保存。", "success", auto_hide_ms=4000)
         self._refresh_estimate_async()
+        self._refresh_recent_notes()
 
     def _cleanup_open(self) -> bool:
         dialog = self._cleanup_dialog
@@ -435,6 +717,110 @@ class NoteFlowApp:
         except tk.TclError:
             pass
 
+    # ================= 最近笔记与笔记库 =================
+
+    def _recent_notes(self, limit: int = 3) -> list[dict]:
+        vault = Path(self.config.vault_dir).expanduser()
+        if not vault.is_dir():
+            return []
+        files = [path for path in vault.rglob("*.md") if path.is_file()]
+
+        def stamp(path: Path) -> float:
+            try:
+                return path.stat().st_mtime
+            except OSError:
+                return 0.0
+
+        files.sort(key=stamp, reverse=True)
+        items: list[dict] = []
+        for path in files[: max(int(limit), 0)]:
+            moment = stamp(path)
+            meta_time = time.strftime("%m-%d %H:%M", time.localtime(moment)) if moment else ""
+            try:
+                folder = path.parent.relative_to(vault)
+            except ValueError:
+                folder = path.parent
+            folder_text = "" if str(folder) in ("", ".") else str(folder)
+            items.append(
+                {
+                    "title": path.stem,
+                    "path": str(path),
+                    "meta": " · ".join(part for part in (folder_text, meta_time) if part),
+                }
+            )
+        return items
+
+    def _refresh_recent_notes(self) -> None:
+        if not hasattr(self, "recent_notes"):
+            return
+        try:
+            items = self._recent_notes(3)
+        except OSError as exc:
+            logger.warning("读取最近笔记失败：%s", exc)
+            items = []
+        self.recent_notes.set_items(items)
+
+    def _open_recent_path(self, raw: str) -> None:
+        path = Path(raw)
+        if not path.exists():
+            self.banner.show("这篇笔记已被移动或删除，正在刷新列表。", "warn", auto_hide_ms=6000)
+            self._refresh_recent_notes()
+            return
+        self._open_path(path.parent)
+
+    def _set_library_state(self, builder, padding: int = 18) -> None:
+        for child in self._library_state_host.winfo_children():
+            child.destroy()
+        card = Card(self._library_state_host, padding=padding)
+        card.pack(fill="both", expand=True)
+        builder(card.body)
+
+    def _refresh_library(self) -> None:
+        if not hasattr(self, "_library_state_host"):
+            return
+        self._set_library_state(
+            lambda body: LoadingState(body, "正在扫描笔记库…").pack(fill="x")
+        )
+        self.root.after(80, self._fill_library)
+
+    def _fill_library(self) -> None:
+        try:
+            items = self._recent_notes(8)
+        except OSError as exc:
+            detail = str(exc)
+            self._set_library_state(
+                lambda body: ErrorState(
+                    body, "读取笔记库失败", detail, on_retry=self._refresh_library
+                ).pack(fill="x")
+            )
+            return
+
+        def build(body) -> None:
+            head = tk.Frame(body, bg=T.CARD)
+            head.pack(fill="x")
+            tk.Label(head, text="最近归档", bg=T.CARD, fg=T.INK, font=T.f(11, "bold")).pack(side="left")
+            tk.Label(
+                head,
+                text=f"{len(items)} 篇" if items else "空",
+                bg=T.CARD,
+                fg=T.MUTED,
+                font=T.num(9),
+            ).pack(side="right")
+            if not items:
+                EmptyState(
+                    body,
+                    title="笔记库还是空的",
+                    hint="回到收件箱处理一批文件，归档后的 Markdown 会出现在这里。",
+                    action=lambda: self._show_page("inbox"),
+                    action_text="回到收件箱",
+                ).pack(fill="both", expand=True, pady=(T.px(8), 0))
+                return
+            notes = RecentNotes(body, self._open_recent_path, limit=10)
+            notes.pack(fill="both", expand=True, pady=(T.px(8), 0))
+            notes.set_items(items)
+
+        self._set_library_state(build)
+
     # ================= 任务控制 =================
 
     def _require_real_key(self) -> bool:
@@ -494,6 +880,7 @@ class NoteFlowApp:
         self._done_pages = 0
         self._started_at = time.time()
         self._reset_task_ui()
+        self.drop.set_queue([path.name for path in paths])
         self.current_label.configure(text=f"准备处理 {len(paths)} 个文件…", fg=T.INK)
         self.estimate_label.configure(text=self._estimate_text(estimate, source_label))
         self.btn_recent.pack_forget()
@@ -505,6 +892,7 @@ class NoteFlowApp:
         )
         if not self.controller.start_batch(paths):
             self.task_state.configure(text="空闲", fg=T.MUTED)
+            self.drop.set_queue([])
 
     def _estimate_text(self, estimate, label: str) -> str:
         if estimate.files == 0:
@@ -538,7 +926,7 @@ class NoteFlowApp:
         self._done_pages = 0
         self._started_at = time.time()
         self._reset_task_ui()
-        self.current_label.configure(text="等待新文件…", fg=T.MUTED)
+        self.current_label.configure(text="等待新文件…", fg=T.INK_SOFT)
         if self.controller.start_watch():
             self.banner.show(
                 f"已开始监听：{watch}。之后放进来的文件会自动处理；已有文件请点“开始处理”。",
@@ -640,7 +1028,8 @@ class NoteFlowApp:
                 self.banner.show(f"一次只接管一个文件夹，已使用：{target}", "info", auto_hide_ms=6000)
             self.config.watch_dir = str(target)
             self._save_config()
-            self.watch_label.configure(text=elide(self.config.watch_dir, 46))
+            self.watch_label.configure(text=elide(self.config.watch_dir, 44))
+            self._watch_tip.set_text(self.config.watch_dir)
             self.log_panel.append("INFO", f"收件箱已设为：{target}")
             existing = self._files_in(target)
             for path in existing:
@@ -688,7 +1077,8 @@ class NoteFlowApp:
             return
         self.config.watch_dir = chosen
         self._save_config()
-        self.watch_label.configure(text=elide(chosen, 46))
+        self.watch_label.configure(text=elide(chosen, 44))
+        self._watch_tip.set_text(chosen)
         files = self._files_in(Path(chosen))
         if not files:
             self.banner.show("已把该文件夹设为收件箱，目前里面没有可处理的文件。", "info", auto_hide_ms=6000)
@@ -782,7 +1172,7 @@ class NoteFlowApp:
             self._set_watch_button("开始监听", "secondary", False)
             self.drop.set_enabled(False)
             self.mode_switch.set_enabled(False)
-            self.task_state.configure(text="进行中", fg=T.ACCENT)
+            self.task_state.configure(text="进行中", fg=T.ACCENT_HOVER)
         elif state == "watching":
             self._set_start_button("开始处理", "primary", False)
             self._set_watch_button("停止监听", "danger", True)
@@ -826,11 +1216,13 @@ class NoteFlowApp:
     def _on_failures_clear(self, _payload: dict) -> None:
         self._failure_items = []
         self.failure_panel.set_items([])
+        self.log_panel.hide_failure_notice()
 
     def _on_failure(self, payload: dict) -> None:
         self._failure_items.append(payload)
         self.failure_panel.set_items(self._failure_items)
         self.failure_panel.set_retry_enabled(self._state == "idle")
+        self.log_panel.notify_failure(len(self._failure_items))
 
     def _on_file(self, payload: dict) -> None:
         self._current_name = payload.get("name", "")
@@ -960,6 +1352,7 @@ class NoteFlowApp:
         self._last_stats = {}
         self._eta_rate = 0.0
         self._eta_last_at = 0.0
+        self.drop.set_queue([])
 
         self.meta_label.configure(
             text=f"用时 {self._fmt(int(elapsed))} · 失败 {failed} · 结果已写入笔记库"
@@ -971,6 +1364,7 @@ class NoteFlowApp:
 
         if failed:
             self.banner.show(f"完成，但有 {failed} 项失败。可在下方点“全部重试”。", "warn")
+            self.log_panel.notify_failure(failed)
         elif cancelled:
             self.banner.show("已停止，已完成的页都已保留。", "info", auto_hide_ms=6000)
         else:
@@ -982,6 +1376,9 @@ class NoteFlowApp:
             )
             self._open_path(Path(payload["vault"]))
         self._refresh_estimate_async()
+        self._refresh_recent_notes()
+        if self._page == "library":
+            self._refresh_library()
 
     def _on_estimate(self, payload: dict) -> None:
         if payload.get("token") != self._estimate_token:
@@ -1035,6 +1432,7 @@ class NoteFlowApp:
         self.meta_label.configure(text="文件 0/0 · 页 0 · 失败 0 · 用时 00:00")
         self.failure_panel.set_retry_enabled(False)
         self.btn_recent.pack_forget()
+        self.log_panel.hide_failure_notice()
         self._last_stats = {}
         self._eta_rate = 0.0
         self._eta_last_at = 0.0

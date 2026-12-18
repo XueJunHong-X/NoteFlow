@@ -232,6 +232,8 @@ class AppConfig:
     cleanup_mode: str = "release"  # release / delete
     cleanup_delete_allowed: bool = False
     cleanup_retention_days: int = 7
+    # 首屏三步欢迎卡是否已被用户关闭；跟着 config.json 走，不重复打扰
+    welcome_dismissed: bool = False
 
     def __post_init__(self) -> None:
         workspace = default_workspace()
