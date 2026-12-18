@@ -139,6 +139,7 @@ def process_source(
     max_pages: int = 0,
     progress=None,
     should_cancel=None,
+    status_out: dict[str, str] | None = None,
 ) -> list[Path]:
     """处理一个输入文件：拆页 → 预处理/取文字 → 识别 → 归档进 vault → 更新索引。
 
@@ -147,7 +148,9 @@ def process_source(
     progress / should_cancel 是给桌面端用的可选回调，默认 None 时行为与之前完全一致：
     - progress(source, page_index, total_pages, stage, error=None)
       stage 取值 start / ok / failed；
-    - should_cancel() 返回 True 时在页与页之间停止，已完成的页照常保留。
+    - should_cancel() 返回 True 时在页与页之间停止，已完成的页照常保留；
+    - status_out 可选：回填本次清单状态（done / partial / failed / dry_run），
+      供批处理区分「部分失败」与「全部失败」，不改变原有返回值。
     """
     source = Path(source)
     started_at = datetime.now().isoformat(timespec="seconds")
@@ -310,17 +313,22 @@ def process_source(
     finally:
         if pool is not None:
             pool.shutdown(wait=True)
+        notes = [str(path) for path in outputs if Path(path).suffix.lower() == ".md"]
+        pages_ok = max(0, processed_pages - failed)
+        if dry_run:
+            status = contracts.STATUS_DRY_RUN
+        elif processed_pages > 0 and pages_ok == 0:
+            # 已经处理过页面但无一成功：这是 failed，不是「部分成功」
+            status = contracts.STATUS_FAILED
+        elif failed or pages_ok < pages.total or processed_pages < pages.total:
+            status = contracts.STATUS_PARTIAL
+        elif not notes:
+            status = contracts.STATUS_FAILED
+        else:
+            status = contracts.STATUS_DONE
+        if status_out is not None:
+            status_out["status"] = status
         if source_id:
-            notes = [str(path) for path in outputs if Path(path).suffix.lower() == ".md"]
-            pages_ok = max(0, processed_pages - failed)
-            if dry_run:
-                status = contracts.STATUS_DRY_RUN
-            elif failed or pages_ok < pages.total or processed_pages < pages.total:
-                status = contracts.STATUS_PARTIAL
-            elif not notes:
-                status = contracts.STATUS_FAILED
-            else:
-                status = contracts.STATUS_DONE
             manifest.write_manifest(
                 settings.output_dir,
                 source,
@@ -365,7 +373,19 @@ def _run_once(settings: Settings, mock: bool, dry_run: bool, max_pages: int) -> 
             logger.info("已处理完成且内容未变（sha256 一致），跳过: %s", source.name)
             continue
         try:
-            process_source(source, settings, mock=mock, dry_run=dry_run, max_pages=max_pages)
+            outcome: dict[str, str] = {}
+            process_source(
+                source,
+                settings,
+                mock=mock,
+                dry_run=dry_run,
+                max_pages=max_pages,
+                status_out=outcome,
+            )
+            if outcome.get("status") == contracts.STATUS_FAILED:
+                # 页级全部失败不会抛异常，必须按清单状态计入失败数，批处理才能返回非 0
+                failed += 1
+                logger.error("处理失败 %s: 全部页面均未成功", source.name)
         except Exception as exc:  # 单个文件失败继续处理其余文件（失败已由 process_source 留痕）
             failed += 1
             logger.error("处理失败 %s: %s", source.name, exc)
