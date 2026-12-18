@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import sys
+from collections import deque
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable
@@ -312,6 +313,45 @@ def _manifest_failures(manifests: list[dict[str, Any]], year: int, month: int) -
     return items[:5]
 
 
+def read_recent_failure_log(path: Path, limit: int = 5) -> list[dict[str, Any]]:
+    """读取 failures.jsonl 末尾若干条，按时间倒序返回。
+
+    这是复盘页失败原因的唯一数据源：只读、容错，损坏行直接跳过，
+    文件不存在或不可读时返回空列表，不影响报告渲染。
+    """
+    target = Path(path)
+    if not target.is_file():
+        return []
+    tail: deque[str] = deque(maxlen=5 if not limit else max(1, int(limit)))
+    try:
+        with _io_path(target).open("r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.strip():
+                    tail.append(line)
+    except OSError:
+        return []
+
+    items: list[dict[str, Any]] = []
+    for line in reversed(tail):
+        try:
+            record = json.loads(line)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        items.append(
+            {
+                "time": _as_text(record.get("time")),
+                "source": _as_text(record.get("source"), "未知来源"),
+                "page": record.get("page"),
+                "stage": _as_text(record.get("stage"), "未知阶段"),
+                "message": _as_text(record.get("error"), "未知错误"),
+            }
+        )
+    items.sort(key=lambda item: item["time"], reverse=True)
+    return items
+
+
 # ---------------------------------------------------------------------------
 # 月度报告
 # ---------------------------------------------------------------------------
@@ -555,7 +595,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         for item in failures:
             lines.append(
                 f"- {item.get('finished_at', '')} · {item.get('source_file', '未知来源')} · "
-                f"{_status_label(item.get('status', ''))} · 失败 {item.get('pages_failed', 0)} 页"
+                f"{status_label(item.get('status', ''), item.get('pages_ok'))} · "
+                f"{item.get('pages_failed', 0)} 页未完成"
             )
     else:
         lines.append("本月没有失败记录。")
@@ -582,8 +623,12 @@ def _render_markdown_calendar(calendar_data: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _status_label(status: str) -> str:
-    return {"partial": "部分完成", "failed": "失败"}.get(status, status or "未知")
+def status_label(status: str, pages_ok: int | None = None) -> str:
+    """清单状态转中文；partial 但一页都没成功时按「失败」展示。"""
+    normalized = (status or "").lower()
+    if normalized == "partial" and pages_ok is not None and (_as_int(pages_ok) or 0) <= 0:
+        return "失败"
+    return {"partial": "部分完成", "failed": "失败"}.get(normalized, normalized or "未知")
 
 
 # ---------------------------------------------------------------------------
@@ -598,8 +643,8 @@ def render_html(report: dict[str, Any]) -> str:
 
     kpi_cards = [
         ("笔记数", kpi.get("notes", 0), "本月归档的笔记"),
-        ("页面数", kpi.get("pages", 0), "清单 pages_ok，缺失时按笔记数"),
-        ("平均置信度", _fmt_confidence(kpi.get("avg_confidence")), "清单里的页级 confidence"),
+        ("页面数", kpi.get("pages", 0), "本月处理的页面总数"),
+        ("平均置信度", _fmt_confidence(kpi.get("avg_confidence")), "页面识别置信度的平均值"),
         ("处理天数", f"{kpi.get('processing_days', 0)} 天", f"复习 {kpi.get('review_days', 0)} 天"),
     ]
     kpi_html = "".join(
@@ -644,7 +689,7 @@ def render_html(report: dict[str, Any]) -> str:
 
     failure_rows = "".join(
         f'<li><span>{html.escape(item.get("finished_at", ""))} · {html.escape(item.get("source_file", "未知来源"))}</span>'
-        f'<b>{html.escape(_status_label(item.get("status", "")))} · {item.get("pages_failed", 0)} 页</b></li>'
+        f'<b>{html.escape(status_label(item.get("status", ""), item.get("pages_ok")))} · {item.get("pages_failed", 0)} 页未完成</b></li>'
         for item in (report.get("recent_failures") or [])
     ) or '<p class="empty">本月没有失败记录。</p>'
 

@@ -1335,12 +1335,23 @@ class LogPanel(tk.Frame):
         if self._collapsed:
             self.set_collapsed(False)
 
-    def notify_failure(self, count: int) -> None:
-        """失败时在标题栏挂一条红色提示，点一下展开日志；不自动展开打断用户。"""
-        if count <= 0:
-            self.hide_failure_notice()
-            return
-        self._notice.configure(text=f"{count} 项失败 · 查看日志")
+    def notify_failure(self, count: int | str) -> None:
+        """失败时在标题栏挂一条红色提示，点一下展开日志；不自动展开打断用户。
+
+        ``count`` 可以是可解释的失败口径（如「1 个文件 / 3 页」），
+        也可以是历史调用方传的条目数；两种都显示成一句人话。
+        """
+        if isinstance(count, int):
+            if count <= 0:
+                self.hide_failure_notice()
+                return
+            text = f"{count} 项"
+        else:
+            text = str(count).strip()
+            if not text:
+                self.hide_failure_notice()
+                return
+        self._notice.configure(text=f"{text}失败 · 查看日志")
         self._notice.pack(side="right", padx=(0, T.px(6)))
 
     def hide_failure_notice(self) -> None:
@@ -1368,9 +1379,9 @@ class FailurePanel(tk.Frame):
 
         self.rows = tk.Frame(self, bg=T.CARD)
         self.rows.pack(fill="x", pady=(T.px(6), 0))
-        self.footer = tk.Label(self, text="", bg=T.CARD, fg=T.MUTED_LIGHT, font=T.f(8), anchor="w")
+        self.footer = tk.Label(self, text="", bg=T.CARD, fg=T.INK_SOFT, font=T.f(9), anchor="w")
         self._empty = tk.Label(
-            self.rows, text="暂无失败项，处理结果都写进了笔记库。", bg=T.CARD, fg=T.MUTED_LIGHT, font=T.f(9), anchor="w"
+            self.rows, text="暂无失败项，处理结果都写进了笔记库。", bg=T.CARD, fg=T.INK_SOFT, font=T.f(9), anchor="w"
         )
         self._empty.pack(fill="x", pady=T.px(2))
         self._items: list[dict] = []
@@ -1384,7 +1395,7 @@ class FailurePanel(tk.Frame):
                 self.rows,
                 text="暂无失败项，处理结果都写进了笔记库。",
                 bg=T.CARD,
-                fg=T.MUTED_LIGHT,
+                fg=T.INK_SOFT,
                 font=T.f(9),
                 anchor="w",
             )
@@ -1427,6 +1438,8 @@ class FailurePanel(tk.Frame):
 class Banner(tk.Frame):
     """顶部提示条：配置修正、目录不可写、缺少 Key 之类都放这里。"""
 
+    LONG_TEXT = 240
+
     COLORS = {
         "info": (T.ACCENT_SOFT, T.ACCENT_HOVER),
         "warn": (T.WARN_SOFT, T.WARN),
@@ -1438,21 +1451,48 @@ class Banner(tk.Frame):
         super().__init__(master, bg=T.BG)
         self._label = tk.Label(
             self, text="", bg=T.ACCENT_SOFT, fg=T.ACCENT, font=T.f(9), anchor="w", justify="left",
-            padx=T.px(12), pady=T.px(8),
+            padx=T.px(12), pady=T.px(8), wraplength=T.px(760),
         )
         self._label.pack(fill="x")
+        self._extreme = ExtremeText(self, "", height=4)
         self._job = None
         self._visible = False
         self._before = None
+        self.bind("<Configure>", self._on_resize)
+
+    def _on_resize(self, event) -> None:
+        """窗口变窄时同步换行宽度，避免右侧被裁掉。"""
+        if event.width > T.px(100):
+            self._label.configure(wraplength=max(T.px(320), event.width - T.px(24)))
 
     def set_anchor(self, widget) -> None:
         """提示条出现时要插在哪个控件之前（保持视觉顺序）。"""
         self._before = widget
 
+    def _wrap_length(self) -> int:
+        """按窗口宽度换行，避免长错误被右缘裁掉。"""
+        try:
+            width = self.winfo_toplevel().winfo_width()
+        except tk.TclError:
+            width = 0
+        if width <= 1:
+            width = T.px(1180)
+        return max(T.px(320), width - T.px(80))
+
     def show(self, text: str, level: str = "info", auto_hide_ms: int = 0) -> None:
         bg, fg = self.COLORS.get(level, self.COLORS["info"])
-        self._label.configure(text=text, bg=bg, fg=fg)
+        text = str(text or "")
+        long_text = len(text) > self.LONG_TEXT
+        visible = text if not long_text else text[: self.LONG_TEXT].rstrip() + "…"
+        self._label.configure(text=visible, bg=bg, fg=fg, wraplength=self._wrap_length())
         self.pack(fill="x", padx=T.px(20), pady=(0, T.px(8)), before=self._before)
+        if long_text:
+            # 超长错误分流到可滚动的只读文本，保持提示条本身不撑破布局
+            self._extreme.configure(bg=bg)
+            self._extreme.set_text(text)
+            self._extreme.pack(fill="x", padx=T.px(12), pady=(0, T.px(8)))
+        else:
+            self._extreme.pack_forget()
         self._visible = True
         if self._job is not None:
             try:

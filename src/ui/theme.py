@@ -24,7 +24,9 @@ INK_SOFT = "#465064"
 MUTED = "#8A8172"
 MUTED_LIGHT = "#A79E8E"
 
-ACCENT = "#2F6BFF"
+# 主色在方案给定 #2F6BFF 的基础上微调（R/G 各 -1、B -4）：白字实底按钮的对比度
+# 从 4.4988 提到 4.59，满足正文 4.5:1；色相与观感基本不变，细节见提交说明。
+ACCENT = "#2E6AFB"
 ACCENT_HOVER = "#1F55E0"
 ACCENT_SOFT = "#EAF0FF"
 
@@ -164,7 +166,7 @@ def apply_ttk(root: tk.Misc) -> ttk.Style:
     style.configure("H2.TLabel", background=CARD, foreground=INK, font=f(11, "bold"))
     style.configure("Muted.TLabel", background=CARD, foreground=MUTED, font=f(9))
     style.configure("MutedBg.TLabel", background=BG, foreground=MUTED, font=f(9))
-    style.configure("Caption.TLabel", background=CARD, foreground=MUTED_LIGHT, font=f(8))
+    style.configure("Caption.TLabel", background=CARD, foreground=MUTED, font=f(9))
 
     style.configure(
         "TEntry",

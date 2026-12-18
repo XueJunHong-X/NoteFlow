@@ -4,7 +4,7 @@ v0.2 布局要点：
 - 顶栏 72px，页签切换不改业务流程，三个页面共用同一套 Controller；
 - 收件箱是主工作区，右栏放最近笔记与折叠日志；
 - 路径条降级到窗口底部，不抢首屏注意力；
-- ≥1180 左 3 右 2，900–1180 单栏堆叠，<900 隐藏最近笔记。
+- ≥1180 左 3 右 2，其余宽度单栏堆叠（窗口最小 1024）。
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox
 
 from config import DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS
 from src.appconfig import AppConfig
-from src.controller import Controller, LogBridge
+from src.controller import Controller, LogBridge, format_failure_count
 from src.openers import open_ima, open_in_obsidian
 
 from . import theme as T
@@ -255,6 +255,7 @@ class NoteFlowApp:
             anchor="w",
         )
         self.current_label.pack(side="left", fill="x", expand=True)
+        self._current_tip = Tooltip(self.current_label)
         self.pct_label = tk.Label(line, text="0%", bg=T.CARD, fg=T.ACCENT_HOVER, font=T.num(10, "bold"))
         self.pct_label.pack(side="right")
         self.concurrency_label = tk.Label(line, text="", bg=T.CARD, fg=T.MUTED, font=T.f(9))
@@ -389,14 +390,19 @@ class NoteFlowApp:
             page,
             vault_getter=lambda: Path(self.config.vault_dir),
             manifest_dir_getter=lambda: Path(self.config.output_dir) / "manifests",
+            failure_log_getter=lambda: Path(self.config.output_dir) / "failures.jsonl",
             on_open_failures=self._open_recent_failures,
         )
         self.review_view.pack(fill="both", expand=True)
         return page
 
     def _open_recent_failures(self) -> None:
-        """复盘页的失败入口：回到收件箱，失败面板就在主工作区。"""
-        self._show_page("inbox")
+        """复盘页的失败入口：直接打开 failures.jsonl，不再跳到空的收件箱面板。"""
+        path = Path(self.config.output_dir) / "failures.jsonl"
+        if not path.is_file():
+            self.banner.show("还没有失败记录，failures.jsonl 尚未生成。", "info", auto_hide_ms=6000)
+            return
+        self._open_path(path)
 
     def _build_library_page(self, parent) -> tk.Frame:
         page = tk.Frame(parent, bg=T.BG)
@@ -469,8 +475,8 @@ class NoteFlowApp:
             footer,
             text="隐私：真实识别会把页面发送给你自己配置的模型，密钥只保存在本机",
             bg=T.BG,
-            fg=T.MUTED_LIGHT,
-            font=T.f(8),
+            fg=T.INK_SOFT,
+            font=T.f(9),
         ).pack(side="right")
 
     # ================= 页签与响应式 =================
@@ -500,15 +506,10 @@ class NoteFlowApp:
         self._apply_layout(event.width)
 
     def _apply_layout(self, width: int) -> None:
-        """≥1180 左 3 右 2；900–1180 单栏堆叠；<900 再隐藏最近笔记。"""
+        """窗口最小 1024：≥1180 左 3 右 2，其余宽度单栏堆叠。"""
         if not hasattr(self, "_inbox_inner"):
             return
-        if width >= T.px(1180):
-            mode = "wide"
-        elif width >= T.px(900):
-            mode = "stack"
-        else:
-            mode = "tight"
+        mode = "wide" if width >= T.px(1180) else "stack"
         if mode == self._layout_mode:
             return
         self._layout_mode = mode
@@ -525,10 +526,7 @@ class NoteFlowApp:
             left.grid_configure(row=0, column=0, columnspan=2, sticky="ew", padx=0, pady=0)
             right.grid_configure(row=1, column=0, columnspan=2, sticky="ew", padx=0, pady=(T.px(12), 0))
 
-        if mode == "tight":
-            self.recent_card.grid_remove()
-        else:
-            self.recent_card.grid()
+        self.recent_card.grid()
 
     # ================= 配置 =================
 
@@ -1173,7 +1171,10 @@ class NoteFlowApp:
             self._set_watch_button("开始监听", "secondary", True)
             self.drop.set_enabled(True)
             self.mode_switch.set_enabled(True)
-            self.task_state.configure(text=message or "空闲", fg=T.MUTED)
+            failed = int(payload.get("failed") or 0)
+            pages_ok = int(payload.get("pages_ok") or 0)
+            all_failed = pages_ok == 0 and failed > 0
+            self.task_state.configure(text=message or "空闲", fg=T.DANGER if all_failed else T.MUTED)
             self.failure_panel.set_retry_enabled(bool(self._failure_items))
             self._refresh_estimate_async()
 
@@ -1208,12 +1209,17 @@ class NoteFlowApp:
         self.failure_panel.set_retry_enabled(self._state == "idle")
         self.log_panel.notify_failure(len(self._failure_items))
 
+    def _set_current_label(self, text: str, fg: str) -> None:
+        """处理中文件名可能很长：标签省略显示，完整内容放 Tooltip。"""
+        self.current_label.configure(text=elide(text, 64), fg=fg)
+        self._current_tip.set_text(text)
+
     def _on_file(self, payload: dict) -> None:
         self._current_name = payload.get("name", "")
         index = payload.get("index", 1)
         total = payload.get("total", 1)
         self._file_prefix = f"文件 {index}/{total} · " if total > 1 else ""
-        self.current_label.configure(text=f"{self._file_prefix}{self._current_name}", fg=T.INK)
+        self._set_current_label(f"{self._file_prefix}{self._current_name}", T.INK)
         if payload.get("watch"):
             self.progress.set_value(None)
 
@@ -1222,8 +1228,8 @@ class NoteFlowApp:
         page = payload.get("page", 0)
         total = payload.get("total", 0)
         if stage == "start":
-            self.current_label.configure(
-                text=f"{getattr(self, '_file_prefix', '')}{self._current_name} · 第 {page}/{total} 页", fg=T.INK
+            self._set_current_label(
+                f"{getattr(self, '_file_prefix', '')}{self._current_name} · 第 {page}/{total} 页", T.INK
             )
         elif stage in ("ok", "failed"):
             self._done_pages += 1
@@ -1253,13 +1259,16 @@ class NoteFlowApp:
         if not payload:
             return
         elapsed = int(time.time() - self._started_at) if self._started_at else 0
+        failure_text = format_failure_count(
+            payload.get("files_failed", 0) or 0, payload.get("pages_failed", 0) or 0
+        ) or "0"
         if payload.get("watch"):
-            text = f"本次文件 · 页 {payload.get('pages_ok', 0)} · 失败 {payload.get('failed', 0)} · 用时 {self._fmt(elapsed)}"
+            text = f"本次文件 · 页 {payload.get('pages_ok', 0)} · 失败 {failure_text} · 用时 {self._fmt(elapsed)}"
         else:
             text = (
                 f"文件 {payload.get('index', 0)}/{payload.get('total', 0)}"
                 f" · 页 {payload.get('pages_ok', 0)}"
-                f" · 失败 {payload.get('failed', 0)}"
+                f" · 失败 {failure_text}"
                 f" · 用时 {self._fmt(elapsed)}"
             )
         eta = self._eta_text()
@@ -1320,7 +1329,13 @@ class NoteFlowApp:
     def _on_done(self, payload: dict) -> None:
         cancelled = payload.get("cancelled", False)
         pages = payload.get("pages", 0)
-        failed = payload.get("failed", 0)
+        failed = int(payload.get("failed") or 0)
+        files_failed = int(payload.get("files_failed") or 0)
+        pages_failed = int(payload.get("pages_failed") or 0)
+        failure_text = str(payload.get("failure_text") or format_failure_count(files_failed, pages_failed))
+        failure_note = f"{failure_text}失败" if failure_text else (f"{failed} 项失败" if failed else "")
+        failure_display = failure_note or f"{failed} 项失败"
+        all_failed = pages == 0 and failed > 0
         elapsed = payload.get("elapsed", 0)
         self._last_note = payload.get("last_note", "") or ""
         throttles = int(payload.get("downgrades") or 0)
@@ -1328,35 +1343,50 @@ class NoteFlowApp:
         throttle_note = f" · 限流降级 {throttles} 次，最长停在并发 {low_limit}" if throttles else ""
 
         if cancelled:
-            self.current_label.configure(text=f"已停止 · 本次完成 {pages} 页{throttle_note}", fg=T.WARN)
+            self._set_current_label(f"已停止 · 本次完成 {pages} 页{throttle_note}", T.WARN)
+            self.pct_label.configure(fg=T.WARN)
+        elif all_failed:
+            self._set_current_label(f"失败 · {failure_note or '本次未完成任何页'}{throttle_note}", T.DANGER)
+            self.progress.set_value(0)
+            self.pct_label.configure(text="失败", fg=T.DANGER)
         else:
-            self.current_label.configure(text=f"完成 · 本次 {pages} 页{throttle_note}", fg=T.INK)
+            text = f"完成 · 本次 {pages} 页{throttle_note}"
+            if failure_note:
+                text += f" · {failure_note}"
+            self._set_current_label(text, T.INK)
             self.progress.set_value(1.0)
-            self.pct_label.configure(text="100%")
+            self.pct_label.configure(text="100%", fg=T.ACCENT_HOVER)
         self._last_stats = {}
         self._eta_rate = 0.0
         self._eta_last_at = 0.0
         self.drop.set_queue([])
 
         self.meta_label.configure(
-            text=f"用时 {self._fmt(int(elapsed))} · 失败 {failed} · 结果已写入笔记库"
+            text=f"用时 {self._fmt(int(elapsed))} · 失败 {failure_text or failed}"
             if failed
             else f"用时 {self._fmt(int(elapsed))} · 结果已写入笔记库"
         )
         if self._last_note and Path(self._last_note).exists():
             self.btn_recent.pack(side="right")
 
-        if failed:
-            self.banner.show(f"完成，但有 {failed} 项失败。可在下方点“全部重试”。", "warn")
-            self.log_panel.notify_failure(failed)
-        elif cancelled:
+        if cancelled:
             self.banner.show("已停止，已完成的页都已保留。", "info", auto_hide_ms=6000)
+        elif all_failed:
+            self.banner.show(f"失败：{failure_display}，详见失败面板与 failures.jsonl。", "error")
+        elif failed:
+            self.banner.show(f"完成，但有 {failure_note}。可在下方点“全部重试”。", "warn")
         else:
             self.banner.show(f"完成：{pages} 页，用时 {self._fmt(int(elapsed))}。", "success", auto_hide_ms=6000)
+        if failed:
+            self.log_panel.notify_failure(failure_text or failed)
 
         if payload.get("mode") == "sample" and payload.get("vault"):
+            level = "error" if all_failed else ("warn" if failed else "info")
+            prefix = "离线示例失败" if all_failed else "离线示例完成"
             self.banner.show(
-                f"离线示例完成，结果在：{payload['vault']}（这不是真实识别）", "info", auto_hide_ms=10000
+                f"{prefix}，结果在：{payload['vault']}（这不是真实识别）",
+                level,
+                auto_hide_ms=0 if all_failed else 10000,
             )
             self._open_path(Path(payload["vault"]))
         self._refresh_estimate_async()
@@ -1414,8 +1444,9 @@ class NoteFlowApp:
 
     def _reset_task_ui(self) -> None:
         self.progress.set_value(0)
-        self.pct_label.configure(text="0%")
+        self.pct_label.configure(text="0%", fg=T.ACCENT_HOVER)
         self.meta_label.configure(text="文件 0/0 · 页 0 · 失败 0 · 用时 00:00")
+        self._current_tip.set_text("")
         self.failure_panel.set_retry_enabled(False)
         self.btn_recent.pack_forget()
         self.log_panel.hide_failure_notice()

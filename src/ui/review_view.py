@@ -23,7 +23,7 @@ from tkinter import filedialog, messagebox
 from src import report as report_mod
 
 from . import theme as T
-from .widgets import Card, EmptyState, ErrorState, RoundButton, ScrollFrame, Tooltip
+from .widgets import Card, EmptyState, ErrorState, RoundButton, ScrollFrame, Tooltip, elide
 
 HEAT_COLORS = {
     0: ("#F1ECE2", T.MUTED),
@@ -43,6 +43,18 @@ def _fmt_confidence(value) -> str:
         return "—"
 
 
+def _source_name(source) -> str:
+    """失败记录的 source 可能是完整路径；列表只显示文件名。"""
+    text = str(source or "未知来源")
+    return text.replace("\\", "/").rsplit("/", 1)[-1] or text
+
+
+def _clock(value) -> str:
+    """ISO 时间只保留时分秒；格式不认识时原样返回。"""
+    text = str(value or "")
+    return text[11:19] if len(text) >= 19 else text
+
+
 class ReviewView(tk.Frame):
     """复盘页：所有数据通过 getter 取当前配置，刷新时重新组装。"""
 
@@ -52,11 +64,13 @@ class ReviewView(tk.Frame):
         *,
         vault_getter: Callable[[], Path],
         manifest_dir_getter: Callable[[], Path] | None = None,
+        failure_log_getter: Callable[[], Path] | None = None,
         on_open_failures: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(master, bg=T.BG)
         self._vault_getter = vault_getter
         self._manifest_dir_getter = manifest_dir_getter
+        self._failure_log_getter = failure_log_getter
         self._on_open_failures = on_open_failures
         self._month = datetime.now().strftime("%Y-%m")
         self._report: dict | None = None
@@ -179,9 +193,9 @@ class ReviewView(tk.Frame):
         kpi_row = tk.Frame(self._content, bg=T.BG)
         kpi_row.pack(fill="x")
         cards = [
-            ("笔记数", str(kpi.get("notes", 0)), "本月归档"),
-            ("页面数", str(kpi.get("pages", 0)), "清单 pages_ok / 笔记数兜底"),
-            ("平均置信度", _fmt_confidence(kpi.get("avg_confidence")), "页级 confidence 均值"),
+            ("笔记数", str(kpi.get("notes", 0)), "本月归档的笔记"),
+            ("页面数", str(kpi.get("pages", 0)), "本月处理的页面总数"),
+            ("平均置信度", _fmt_confidence(kpi.get("avg_confidence")), "页面识别置信度的平均值"),
             ("处理天数", f"{kpi.get('processing_days', 0)} 天", f"复习 {kpi.get('review_days', 0)} 天"),
         ]
         for index, (label, value, hint) in enumerate(cards):
@@ -190,7 +204,7 @@ class ReviewView(tk.Frame):
             card.grid(row=0, column=index, sticky="nsew", padx=(0 if index == 0 else T.px(8), 0))
             tk.Label(card.body, text=value, bg=T.CARD, fg=T.INK, font=T.num(22, "bold"), anchor="w").pack(fill="x")
             tk.Label(card.body, text=label, bg=T.CARD, fg=T.INK, font=T.f(10, "bold"), anchor="w").pack(fill="x")
-            tk.Label(card.body, text=hint, bg=T.CARD, fg=T.MUTED, font=T.f(8), anchor="w").pack(fill="x")
+            tk.Label(card.body, text=hint, bg=T.CARD, fg=T.MUTED, font=T.f(9), anchor="w").pack(fill="x")
 
         self._render_trend()
         self._render_middle()
@@ -286,7 +300,7 @@ class ReviewView(tk.Frame):
         row = tk.Frame(parent, bg=T.CARD)
         row.pack(fill="x", pady=(T.px(7), 0))
         name = str(item.get("name", "未分类"))
-        label = tk.Label(row, text=name, bg=T.CARD, fg=T.INK_SOFT, font=T.f(9), anchor="w", width=12)
+        label = tk.Label(row, text=elide(name, 12), bg=T.CARD, fg=T.INK_SOFT, font=T.f(9), anchor="w", width=12)
         label.pack(side="left")
         Tooltip(label, name)
         track = tk.Canvas(row, height=T.px(10), bg=T.CARD, highlightthickness=0, bd=0)
@@ -387,11 +401,12 @@ class ReviewView(tk.Frame):
         tk.Label(fail_head, text="最近失败", bg=T.CARD, fg=T.INK, font=T.f(11, "bold")).pack(side="left")
         if self._on_open_failures is not None:
             RoundButton(
-                fail_head, "去收件箱查看", command=self._open_failures, kind="ghost", height=26, font_size=8, padx=10
+                fail_head, "打开记录", command=self._open_failures, kind="ghost", height=26, font_size=8, padx=10
             ).pack(side="right")
 
         failures = (self._report or {}).get("recent_failures") or []
-        if not failures:
+        log_items = self._recent_failure_log()
+        if not failures and not log_items:
             tk.Label(
                 fail_card.body, text="本月没有失败记录。", bg=T.CARD, fg=T.MUTED, font=T.f(9), anchor="w"
             ).pack(fill="x", pady=(T.px(8), 0))
@@ -400,19 +415,81 @@ class ReviewView(tk.Frame):
             line.pack(fill="x", pady=(T.px(7), 0))
             name = str(item.get("source_file", "未知来源"))
             label = tk.Label(
-                line, text=name, bg=T.CARD, fg=T.INK_SOFT, font=T.f(9), anchor="w", width=22
+                line, text=elide(name, 22), bg=T.CARD, fg=T.INK_SOFT, font=T.f(9), anchor="w", width=22
             )
             label.pack(side="left")
             Tooltip(label, f"{item.get('finished_at', '')} · {name}")
-            status = {"partial": "部分完成", "failed": "失败"}.get(str(item.get("status", "")), str(item.get("status", "")))
+            status = report_mod.status_label(item.get("status", ""), item.get("pages_ok"))
             tk.Label(
                 line,
-                text=f"{status} · {item.get('pages_failed', 0)} 页",
+                text=f"{status} · {item.get('pages_failed', 0)} 页未完成",
                 bg=T.CARD,
                 fg=T.DANGER,
-                font=T.f(8),
+                font=T.f(9),
                 anchor="e",
             ).pack(side="right")
+
+        if log_items:
+            tk.Label(
+                fail_card.body,
+                text="失败原因（failures.jsonl 最近 5 条）",
+                bg=T.CARD,
+                fg=T.INK,
+                font=T.f(9, "bold"),
+                anchor="w",
+            ).pack(fill="x", pady=(T.px(10), 0))
+            for item in log_items:
+                row = tk.Frame(fail_card.body, bg=T.CARD)
+                row.pack(fill="x", pady=(T.px(6), 0))
+                name = _source_name(item.get("source"))
+                page = item.get("page")
+                head_text = f"{_clock(item.get('time'))} · {name}"
+                if page:
+                    head_text += f" · 第 {page} 页"
+                head = tk.Label(
+                    row, text=elide(head_text, 40), bg=T.CARD, fg=T.INK_SOFT, font=T.f(9), anchor="w"
+                )
+                head.pack(fill="x")
+                Tooltip(head, f"{item.get('time', '')} · {item.get('source', '')}")
+                tk.Label(
+                    row,
+                    text=f"{item.get('stage', '')} · {item.get('message', '')}",
+                    bg=T.CARD,
+                    fg=T.INK_SOFT,
+                    font=T.f(9),
+                    anchor="w",
+                    justify="left",
+                    wraplength=T.px(300),
+                ).pack(fill="x")
+
+        failure_path = self._failure_log_path()
+        if failure_path is not None:
+            link = tk.Label(
+                fail_card.body,
+                text="完整记录见 failures.jsonl",
+                bg=T.CARD,
+                fg=T.ACCENT_HOVER,
+                font=T.f(9),
+                anchor="w",
+                cursor="hand2",
+            )
+            link.pack(fill="x", pady=(T.px(8), 0))
+            link.bind("<Button-1>", lambda _event: self._open_failures())
+            Tooltip(link, str(failure_path))
+
+    def _failure_log_path(self) -> Path | None:
+        if self._failure_log_getter is None:
+            return None
+        try:
+            return Path(self._failure_log_getter()).expanduser()
+        except (TypeError, ValueError):
+            return None
+
+    def _recent_failure_log(self) -> list[dict]:
+        path = self._failure_log_path()
+        if path is None:
+            return []
+        return report_mod.read_recent_failure_log(path, 5)
 
     def _open_failures(self) -> None:
         if self._on_open_failures is not None:

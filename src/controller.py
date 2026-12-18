@@ -56,6 +56,11 @@ class RunStats:
     def failed(self) -> int:
         return self.files_failed + self.pages_failed
 
+    @property
+    def failure_text(self) -> str:
+        """失败数的可解释口径，如「1 个文件 / 3 页」。"""
+        return format_failure_count(self.files_failed, self.pages_failed)
+
     def as_dict(self) -> dict[str, int]:
         return {
             "files_ok": self.files_ok,
@@ -65,6 +70,32 @@ class RunStats:
             "skipped": self.skipped,
             "failed": self.failed,
         }
+
+
+def format_failure_count(files_failed: int, pages_failed: int) -> str:
+    """把文件失败与页失败拆开，避免出现「4 项失败但面板 3 条」的误导。"""
+    parts: list[str] = []
+    files = max(0, int(files_failed or 0))
+    pages = max(0, int(pages_failed or 0))
+    if files:
+        parts.append(f"{files} 个文件")
+    if pages:
+        parts.append(f"{pages} 页")
+    return " / ".join(parts)
+
+
+def batch_finish_message(stats: RunStats, *, cancelled: bool = False, superseded: bool = False) -> str:
+    """结束状态文案：全失败时明确说「失败」，部分失败时给出可解释的失败数。"""
+    if superseded:
+        return "已切换笔记库，旧任务已停止"
+    if cancelled:
+        return "已停止"
+    if stats.failed:
+        if stats.pages_ok == 0:
+            return "失败"
+        summary = stats.failure_text
+        return f"完成，但有 {summary}失败" if summary else "完成，但有失败"
+    return "完成"
 
 
 def friendly_error(exc: BaseException | None) -> str:
@@ -405,6 +436,7 @@ class Controller:
                 "pages": stats.pages_ok,
                 "files": stats.files_ok,
                 "failed": stats.failed,
+                "failure_text": stats.failure_text,
                 "elapsed": round(time.time() - started, 1),
                 "cancelled": cancelled,
                 "superseded": superseded,
@@ -420,7 +452,10 @@ class Controller:
                 **stats.as_dict(),
             },
         )
-        self._finish("已切换笔记库，旧任务已停止" if superseded else ("已停止" if cancelled else "完成"))
+        self._finish(
+            batch_finish_message(stats, cancelled=cancelled, superseded=superseded),
+            stats=stats,
+        )
 
     # ---------------- 内置样例演示 ----------------
 
@@ -503,6 +538,7 @@ class Controller:
                 "pages": stats.pages_ok,
                 "files": stats.files_ok,
                 "failed": stats.failed,
+                "failure_text": stats.failure_text,
                 "elapsed": round(time.time() - started, 1),
                 "cancelled": self._cancel.is_set(),
                 "vault": str(settings.vault_dir),
@@ -511,7 +547,11 @@ class Controller:
                 **stats.as_dict(),
             },
         )
-        self._finish("演示完成")
+        if stats.failed:
+            message = "失败" if stats.pages_ok == 0 else f"演示完成，但有 {stats.failure_text}失败"
+        else:
+            message = "演示完成"
+        self._finish(message, stats=stats)
 
     # ---------------- 监听 ----------------
 
@@ -691,7 +731,18 @@ class Controller:
             self._cancel.clear()
             return True
 
-    def _finish(self, message: str) -> None:
+    def _finish(self, message: str, stats: RunStats | None = None) -> None:
         with self._lock:
             self._busy = False
-        self._emit("state", {"state": "idle", "message": message})
+        payload: dict[str, Any] = {"state": "idle", "message": message}
+        if stats is not None:
+            # 让界面能判断「全失败」并用 DANGER 显示，而不是只看到「完成/空闲」
+            payload.update(
+                {
+                    "failed": stats.failed,
+                    "files_failed": stats.files_failed,
+                    "pages_failed": stats.pages_failed,
+                    "pages_ok": stats.pages_ok,
+                }
+            )
+        self._emit("state", payload)
