@@ -4,7 +4,7 @@
 #   .\scripts\release.ps1 -Zip .\dist\NoteFlow-v0.2.0-win64.zip
 #
 # 六项校验（任一不通过即以非零退出码结束）：
-#   1. 版本一致        zip 文件名里的版本 == 仓库根 VERSION
+#   1. 版本一致        zip 文件名、README 当前版本声明都 == 仓库根 VERSION
 #   2. README 附件信息  附件名 / 大小 / SHA-256 与真实 zip 一致
 #   3. VERSION.txt     包内 NoteFlow\VERSION.txt 存在且为 v<版本>
 #   4. latest.json     包内 NoteFlow\latest.json 存在且版本 / 附件名一致
@@ -43,8 +43,15 @@ $ZipPath = (Resolve-Path $Zip).Path
 $ZipName = Split-Path $ZipPath -Leaf
 $ExpectedName = "NoteFlow-v$Version-win64.zip"
 
+$ReadmePath = Join-Path $Root "README.md"
+$Readme = if (Test-Path $ReadmePath) { Get-Content $ReadmePath -Raw } else { "" }
+
 # ---------------------------------------------------------------- 1. 版本一致
 Add-Result "版本" "zip 文件名与 VERSION 一致" ($ZipName -eq $ExpectedName) "实际 $ZipName，期望 $ExpectedName（VERSION=$Version）"
+# README 只声明当前版本，不再自己维护版本号；这里核对它与 VERSION 是否一致
+$declaredMatch = [regex]::Match($Readme, "当前版本：\*\*v([0-9]+\.[0-9]+\.[0-9]+)\*\*")
+$declaredVersion = if ($declaredMatch.Success) { $declaredMatch.Groups[1].Value } else { "未声明" }
+Add-Result "版本" "README 当前版本与 VERSION 一致" ($declaredMatch.Success -and $declaredVersion -eq $Version) "README 声明 $declaredVersion，VERSION=$Version"
 
 # ---------------------------------------------------------------- 解压到临时目录
 $Temp = Join-Path ([System.IO.Path]::GetTempPath()) ("noteflow_release_" + [guid]::NewGuid().ToString("N"))
@@ -53,8 +60,6 @@ $PackageDir = Join-Path $Temp "NoteFlow"
 
 try {
     # ------------------------------------------------------------ 2. README 附件名/大小/SHA-256
-    $ReadmePath = Join-Path $Root "README.md"
-    $Readme = if (Test-Path $ReadmePath) { Get-Content $ReadmePath -Raw } else { "" }
     $blockPattern = "(?s)NoteFlow-v$([regex]::Escape($Version))-win64\.zip(.{0,800}?)SHA-256\s*\|\s*``([0-9a-fA-F]{64})``"
     $blockMatch = [regex]::Match($Readme, $blockPattern)
     if (-not $blockMatch.Success) {

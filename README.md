@@ -40,25 +40,24 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 
 去 **[Releases](../../releases)** 下载 `NoteFlow-<版本>-win64.zip`。
 
-参赛提交版本为 **v0.1.1**；**v0.1.2** 为赛后补丁版本（pre-release），不占 Releases 的 Latest 位置。
+当前版本：**v0.2.0**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.2.0`）；
+README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` / `latest.json`，
+`scripts/release.ps1` 读取它校验 zip 名、包内文件与 README 声明，四处不再各自维护版本号。
 
-**参赛提交版本 v0.1.1**
-
-| 项 | 值 |
-|---|---|
-| 附件 | `NoteFlow-v0.1.1-win64.zip` |
-| 大小 | 84,926,042 字节（81.0 MiB） |
-| SHA-256 | `d6660dbc7ef093e1206a4af961cb4e18f02f04f2faf1f111906b3864e1be5e6a` |
-| 直链 | [NoteFlow-v0.1.1-win64.zip](https://github.com/XueJunHong-X/NoteFlow/releases/download/v0.1.1/NoteFlow-v0.1.1-win64.zip) |
-
-**赛后补丁版本 v0.1.2（pre-release）**
+**当前版本 v0.2.0**
 
 | 项 | 值 |
 |---|---|
-| 附件 | `NoteFlow-v0.1.2-win64.zip` |
-| 大小 | 85,019,642 字节（81.1 MiB） |
-| SHA-256 | `8776f967bb4b22d4549292a027b95ad32716151de764ba2ad901a186edc68bb9` |
-| 直链 | [NoteFlow-v0.1.2-win64.zip](https://github.com/XueJunHong-X/NoteFlow/releases/download/v0.1.2/NoteFlow-v0.1.2-win64.zip) |
+| 版本源 | `VERSION` = `0.2.0` |
+| 附件 | `NoteFlow-v0.2.0-win64.zip` |
+| 大小 / SHA-256 | 尚未构建发布，待打包含成后回填；`scripts/release.ps1` 第 2 项会强制核对 |
+
+**历史版本（已发布，仅作回溯）**
+
+| 版本 | 附件 | 大小 | SHA-256 |
+|---|---|---|---|
+| v0.1.2（pre-release） | `NoteFlow-v0.1.2-win64.zip` | 85,019,642 字节（81.1 MiB） | `8776f967bb4b22d4549292a027b95ad32716151de764ba2ad901a186edc68bb9` |
+| v0.1.1 | `NoteFlow-v0.1.1-win64.zip` | 84,926,042 字节（81.0 MiB） | `d6660dbc7ef093e1206a4af961cb4e18f02f04f2faf1f111906b3864e1be5e6a` |
 
 下载后可用 `Get-FileHash .\NoteFlow-<版本>-win64.zip -Algorithm SHA256` 核对完整性。
 
@@ -116,6 +115,13 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 - 极少数机器缺少 VC++ 运行库时会提示缺少 `VCRUNTIME140.dll`，装一次
   [Microsoft Visual C++ 2015-2022 Redistributable (x64)] 即可；
 - 真实识别需要能访问模型接口的网络；离线示例完全不需要网络。
+
+### v0.2.0 相对 v0.1.2 改了什么
+
+- **三页签与复盘**：收件箱 / 复盘 / 笔记库共用同一套 Controller；复盘页提供月度 KPI、近 6 月趋势、课程分布、日历热力与 Top5，并支持 Markdown / HTML 导出。
+- **数据可靠性**：写盘原子化、清单 schema 2（含页级记录与 `source_sha256`）、旧清单自动迁移、同内容换名复制去重、全失败判失败并返回非零退出码。
+- **版本单一源**：版本号只写在 `VERSION`，`build.ps1` 与 `scripts/release.ps1` 都从这里读取并交叉校验。
+- **离线示例标识**：无 Key 或离线示例模式下，状态栏常驻「离线示例模式 · 非真实识别」，演示结束继续提示「这不是真实识别」。
 
 ### v0.1.2 相对 v0.1.1 改了什么
 
@@ -202,8 +208,9 @@ python demo.py --max-pages 3                     # 每个文档只跑前 3 页�
 | Tk / Python 运行时 / 其余依赖 | 其余 |
 | **实测整目录** | **209.6 MB** |
 
-体积大是「把图像、PDF、GUI 运行时全塞进一个目录」的必然代价；压缩包 81.1 MiB（85,019,642 字节）。
-该数字对应 v0.1.2 的包；参赛版 v0.1.1 的压缩包为 81.0 MiB（84,926,042 字节）。
+体积大是「把图像、PDF、GUI 运行时全塞进一个目录」的必然代价。下表的整目录体积与压缩包体积来自历史版本实测：
+v0.1.2 压缩包 81.1 MiB（85,019,642 字节），v0.1.1 压缩包 81.0 MiB（84,926,042 字节）；
+v0.2.0 尚未构建，体积与 SHA-256 待打包后回填。
 
 ---
 

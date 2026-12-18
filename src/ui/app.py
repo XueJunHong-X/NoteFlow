@@ -471,6 +471,16 @@ class NoteFlowApp:
         footer.pack(fill="x", padx=T.px(22), pady=(T.px(6), T.px(10)))
         self.status_label = tk.Label(footer, text="就绪", bg=T.BG, fg=T.INK_SOFT, font=T.f(8), anchor="w")
         self.status_label.pack(side="left")
+        # 离线示例常驻标识：只随模式切换显隐，不依赖演示是否结束
+        self.offline_badge = tk.Label(
+            footer,
+            text="离线示例模式 · 非真实识别",
+            bg=T.WARN_SOFT,
+            fg=T.WARN,
+            font=T.f(8, "bold"),
+            padx=T.px(8),
+            pady=T.px(2),
+        )
         tk.Label(
             footer,
             text="隐私：真实识别会把页面发送给你自己配置的模型，密钥只保存在本机",
@@ -586,6 +596,11 @@ class NoteFlowApp:
             self.drop.set_hint("当前离线示例：不联网、不调用模型 · 支持 图片 / PDF / .goodnotes")
         else:
             self.drop.set_hint("当前真实识别：每页一次模型调用（6–35 秒）· 支持 图片 / PDF / .goodnotes")
+        if hasattr(self, "offline_badge"):
+            if self.config.is_offline:
+                self.offline_badge.pack(side="left", padx=(T.px(10), 0))
+            else:
+                self.offline_badge.pack_forget()
 
     def _save_config(self) -> bool:
         try:
