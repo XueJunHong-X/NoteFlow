@@ -88,6 +88,10 @@ class NoteFlowApp:
         self._page = "inbox"
         self._layout_mode = ""
         self._welcome_visible = False
+        # 演示产物覆盖：最近一次内置演示的 vault，优先于配置里的真实 vault
+        self._demo_vault: Path | None = None
+        self._sample_running = False
+        self._last_offline = False
         # 并发反馈：档位、限流提示的淡出进度，以及 ETA 的速率估计
         self._concurrency_prev: int | None = None
         self._concurrency_render: tuple[str, str] = ("", "")
@@ -550,14 +554,17 @@ class NoteFlowApp:
                     self.banner.show(f"目录创建失败：{getattr(self.config, key)}（{exc}）", "error")
         self.watch_label.configure(text=elide(self.config.watch_dir, 44))
         self._watch_tip.set_text(self.config.watch_dir)
-        self.vault_label.configure(text=elide(self.config.vault_dir, 40))
-        self._vault_tip.set_text(self.config.vault_dir)
-        if hasattr(self, "_library_path_label"):
-            self._library_path_label.configure(text=elide(self.config.vault_dir, 72))
-            self._library_tip.set_text(self.config.vault_dir)
+        # 切回真实模式即恢复配置里的 vault；演示产物只在上一次演示结束后临时覆盖
+        if not self.config.is_offline:
+            self._demo_vault = None
+            self._last_offline = False
+        self._refresh_vault_targets()
         self.mode_switch.set_mode("real" if not self.config.is_offline else "offline")
         self._update_mode_ui()
         self._sync_welcome()
+        self._refresh_recent_notes()
+        if self._page == "library":
+            self._refresh_library()
         if hasattr(self, "review_view"):
             self.review_view.refresh()
 
@@ -591,16 +598,44 @@ class NoteFlowApp:
         self._save_config()
         self._sync_welcome()
 
+    def _active_vault(self) -> Path:
+        """当前界面应展示的 vault：最近一次演示优先，否则用配置里的真实 vault。"""
+        return Path(self._demo_vault or self.config.vault_dir).expanduser()
+
+    def _offline_badge_text(self) -> str:
+        if self._demo_vault is not None:
+            return "演示产物 · 非真实识别"
+        if self._sample_running:
+            return "离线演示中 · 非真实识别"
+        return "离线示例模式 · 非真实识别"
+
+    def _refresh_offline_badge(self) -> None:
+        """离线 / 演示状态共用一枚常驻徽标，避免真实模式下跑演示被误读。"""
+        if not hasattr(self, "offline_badge"):
+            return
+        if self._demo_vault is not None or self._sample_running or self.config.is_offline:
+            self.offline_badge.configure(text=self._offline_badge_text())
+            self.offline_badge.pack(side="left", padx=(T.px(10), 0))
+        else:
+            self.offline_badge.pack_forget()
+
+    def _refresh_vault_targets(self) -> None:
+        """把路径条、笔记库路径与徽标统一指向当前生效的 vault。"""
+        vault = self._active_vault()
+        prefix = "演示产物 · 非真实识别 · " if self._demo_vault is not None else ""
+        self.vault_label.configure(text=elide(prefix + str(vault), 40))
+        self._vault_tip.set_text(prefix + str(vault))
+        if hasattr(self, "_library_path_label"):
+            self._library_path_label.configure(text=elide(prefix + str(vault), 72))
+            self._library_tip.set_text(prefix + str(vault))
+        self._refresh_offline_badge()
+
     def _update_mode_ui(self) -> None:
         if self.config.is_offline:
             self.drop.set_hint("当前离线示例：不联网、不调用模型 · 支持 图片 / PDF / .goodnotes")
         else:
             self.drop.set_hint("当前真实识别：每页一次模型调用（6–35 秒）· 支持 图片 / PDF / .goodnotes")
-        if hasattr(self, "offline_badge"):
-            if self.config.is_offline:
-                self.offline_badge.pack(side="left", padx=(T.px(10), 0))
-            else:
-                self.offline_badge.pack_forget()
+        self._refresh_offline_badge()
 
     def _save_config(self) -> bool:
         try:
@@ -620,6 +655,14 @@ class NoteFlowApp:
         self.config.offline_mode = mode == "offline"
         self._save_config()
         self.mode_switch.set_mode("real" if not self.config.is_offline else "offline")
+        if not self.config.is_offline and self._demo_vault is not None:
+            # 切回真实识别：撤回演示产物覆盖，笔记库/最近笔记恢复真实 vault
+            self._demo_vault = None
+            self._last_offline = False
+            self._refresh_vault_targets()
+            self._refresh_recent_notes()
+            if self._page == "library":
+                self._refresh_library()
         self._update_mode_ui()
         if self.config.is_offline:
             self.log_panel.append("INFO", "已切换到离线示例模式，接下来不会调用模型。")
@@ -717,7 +760,7 @@ class NoteFlowApp:
     # ================= 最近笔记与笔记库 =================
 
     def _recent_notes(self, limit: int = 3) -> list[dict]:
-        vault = Path(self.config.vault_dir).expanduser()
+        vault = self._active_vault()
         if not vault.is_dir():
             return []
         files = [path for path in vault.rglob("*.md") if path.is_file()]
@@ -877,6 +920,14 @@ class NoteFlowApp:
         self._done_pages = 0
         self._started_at = time.time()
         self._reset_task_ui()
+        # 处理自有文件即回到配置里的真实 vault，演示产物覆盖随之失效
+        self._demo_vault = None
+        self._sample_running = False
+        self._last_offline = False
+        self._refresh_vault_targets()
+        self._refresh_recent_notes()
+        if self._page == "library":
+            self._refresh_library()
         self.drop.set_queue([path.name for path in paths])
         self.current_label.configure(text=f"准备处理 {len(paths)} 个文件…", fg=T.INK)
         self.estimate_label.configure(text=self._estimate_text(estimate, source_label))
@@ -923,6 +974,13 @@ class NoteFlowApp:
         self._done_pages = 0
         self._started_at = time.time()
         self._reset_task_ui()
+        self._demo_vault = None
+        self._sample_running = False
+        self._last_offline = False
+        self._refresh_vault_targets()
+        self._refresh_recent_notes()
+        if self._page == "library":
+            self._refresh_library()
         self.current_label.configure(text="等待新文件…", fg=T.INK_SOFT)
         if self.controller.start_watch():
             self.banner.show(
@@ -942,8 +1000,19 @@ class NoteFlowApp:
         self._done_pages = 0
         self._started_at = time.time()
         self._reset_task_ui()
-        self.current_label.configure(text="正在运行离线示例…", fg=T.INK)
-        self.controller.start_sample()
+        # 演示开始即清掉旧演示覆盖，并临时点亮「离线演示中」徽标
+        self._demo_vault = None
+        self._sample_running = True
+        self._last_offline = True
+        self._refresh_vault_targets()
+        self._refresh_recent_notes()
+        if self._page == "library":
+            self._refresh_library()
+        self.current_label.configure(text="正在运行离线演示…", fg=T.INK)
+        if not self.controller.start_sample():
+            self._sample_running = False
+            self._last_offline = False
+            self._refresh_offline_badge()
 
     def _retry_failed(self) -> None:
         if self._cleanup_open():
@@ -1088,7 +1157,7 @@ class NoteFlowApp:
     # ================= 打开目录 =================
 
     def _open_vault(self) -> None:
-        path = Path(self.config.vault_dir).expanduser()
+        path = self._active_vault()
         try:
             path.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -1097,7 +1166,7 @@ class NoteFlowApp:
         self._open_path(path)
 
     def _open_in_obsidian(self) -> None:
-        path = Path(self.config.vault_dir).expanduser()
+        path = self._active_vault()
         try:
             path.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -1162,6 +1231,9 @@ class NoteFlowApp:
         state = payload.get("state", "idle")
         message = payload.get("message", "")
         self._state = state
+        if state == "idle" and self._last_offline and message:
+            # 离线任务结束后，状态栏与「本次任务」都要保留非真实识别提示
+            message = f"{message}（离线示例，非真实识别）"
         self.status_label.configure(text=message or "就绪")
 
         if state == "running":
@@ -1343,6 +1415,10 @@ class NoteFlowApp:
 
     def _on_done(self, payload: dict) -> None:
         cancelled = payload.get("cancelled", False)
+        mode = payload.get("mode")
+        offline = bool(payload.get("offline"))
+        offline_note = "（离线示例，非真实识别）" if offline else ""
+        self._last_offline = offline
         pages = payload.get("pages", 0)
         failed = int(payload.get("failed") or 0)
         files_failed = int(payload.get("files_failed") or 0)
@@ -1358,17 +1434,19 @@ class NoteFlowApp:
         throttle_note = f" · 限流降级 {throttles} 次，最长停在并发 {low_limit}" if throttles else ""
 
         if cancelled:
-            self._set_current_label(f"已停止 · 本次完成 {pages} 页{throttle_note}", T.WARN)
+            self._set_current_label(f"已停止 · 本次完成 {pages} 页{throttle_note}{offline_note}", T.WARN)
             self.pct_label.configure(fg=T.WARN)
         elif all_failed:
-            self._set_current_label(f"失败 · {failure_note or '本次未完成任何页'}{throttle_note}", T.DANGER)
+            self._set_current_label(
+                f"失败 · {failure_note or '本次未完成任何页'}{throttle_note}{offline_note}", T.DANGER
+            )
             self.progress.set_value(0)
             self.pct_label.configure(text="失败", fg=T.DANGER)
         else:
             text = f"完成 · 本次 {pages} 页{throttle_note}"
             if failure_note:
                 text += f" · {failure_note}"
-            self._set_current_label(text, T.INK)
+            self._set_current_label(text + offline_note, T.INK)
             self.progress.set_value(1.0)
             self.pct_label.configure(text="100%", fg=T.ACCENT_HOVER)
         self._last_stats = {}
@@ -1376,34 +1454,59 @@ class NoteFlowApp:
         self._eta_last_at = 0.0
         self.drop.set_queue([])
 
-        self.meta_label.configure(
-            text=f"用时 {self._fmt(int(elapsed))} · 失败 {failure_text or failed}"
-            if failed
-            else f"用时 {self._fmt(int(elapsed))} · 结果已写入笔记库"
-        )
+        if failed:
+            meta_text = f"用时 {self._fmt(int(elapsed))} · 失败 {failure_text or failed}"
+        else:
+            meta_text = f"用时 {self._fmt(int(elapsed))} · 结果已写入笔记库"
+        if offline:
+            meta_text += "（离线示例，非真实识别）"
+        self.meta_label.configure(text=meta_text)
         if self._last_note and Path(self._last_note).exists():
             self.btn_recent.pack(side="right")
 
         if cancelled:
-            self.banner.show("已停止，已完成的页都已保留。", "info", auto_hide_ms=6000)
+            self.banner.show(f"已停止，已完成的页都已保留。{offline_note}", "info", auto_hide_ms=6000)
         elif all_failed:
-            self.banner.show(f"失败：{failure_display}，详见失败面板与 failures.jsonl。", "error")
+            self.banner.show(
+                f"失败：{failure_display}，详见失败面板与 failures.jsonl。{offline_note}", "error"
+            )
         elif failed:
-            self.banner.show(f"完成，但有 {failure_note}。可在下方点“全部重试”。", "warn")
+            self.banner.show(
+                f"完成，但有 {failure_note}。可在下方点“全部重试”。{offline_note}", "warn"
+            )
         else:
-            self.banner.show(f"完成：{pages} 页，用时 {self._fmt(int(elapsed))}。", "success", auto_hide_ms=6000)
+            self.banner.show(
+                f"完成：{pages} 页，用时 {self._fmt(int(elapsed))}。{offline_note}",
+                "success",
+                auto_hide_ms=6000,
+            )
         if failed:
             self.log_panel.notify_failure(failure_text or failed)
 
-        if payload.get("mode") == "sample" and payload.get("vault"):
+        if mode == "sample" and payload.get("vault"):
+            # 演示结束：笔记库 / 最近笔记 / Obsidian 都切到这份演示产物
+            self._sample_running = False
+            self._demo_vault = Path(payload["vault"])
+            self._refresh_vault_targets()
+            self._refresh_recent_notes()
+            if self._page == "library":
+                self._refresh_library()
             level = "error" if all_failed else ("warn" if failed else "info")
-            prefix = "离线示例失败" if all_failed else "离线示例完成"
+            prefix = "演示失败" if all_failed else "演示完成"
             self.banner.show(
                 f"{prefix}，结果在：{payload['vault']}（这不是真实识别）",
                 level,
-                auto_hide_ms=0 if all_failed else 10000,
+                # 演示结论常驻至少 30 秒，避免「非真实识别」提示一闪而过
+                auto_hide_ms=0 if all_failed else 30000,
             )
             self._open_path(Path(payload["vault"]))
+        elif mode != "sample":
+            # 自有文件任务写的是配置里的 vault，撤回演示产物覆盖
+            self._sample_running = False
+            if self._demo_vault is not None:
+                self._demo_vault = None
+                self._refresh_vault_targets()
+                self._refresh_recent_notes()
         self._refresh_estimate_async()
         self._refresh_recent_notes()
         if self._page == "library":
