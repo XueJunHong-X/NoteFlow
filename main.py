@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from config import DOCUMENT_EXTENSIONS, Settings, setup_logging
-from src import failure_log, loader, manifest, onedrive, organizer, preprocessor, recognizer
+from src import contracts, failure_log, loader, manifest, onedrive, organizer, preprocessor, recognizer, storage
 from src.watcher import FolderWatcher
 
 logger = logging.getLogger("noteflow")
@@ -156,6 +156,11 @@ def process_source(
         source_id = manifest.source_id_for(source)
     except OSError:
         source_id = ""
+    # 内容摘要写入清单：重跑时按「同一文件内容」判重，路径指纹继续保留做旧数据兼容
+    try:
+        source_sha256 = storage.sha256_file(source)
+    except OSError:
+        source_sha256 = ""
 
     try:
         pages = loader.PageStream(
@@ -178,10 +183,12 @@ def process_source(
                 pages_total=0,
                 pages_ok=0,
                 pages_failed=1,
-                status="failed",
+                status=contracts.STATUS_FAILED,
                 started_at=started_at,
                 vault_dir=str(settings.vault_dir),
                 notes=[],
+                source_sha256=source_sha256,
+                model=settings.model,
             )
         raise
     total = pages.total
@@ -193,6 +200,7 @@ def process_source(
     is_document = source.suffix.lower() in DOCUMENT_EXTENSIONS
     preprocess_dir = settings.preprocessed_dir / source.stem
     outputs: list[Path] = []
+    page_records: list[contracts.PageRecord] = []
     failed = 0
     processed_pages = 0
 
@@ -239,12 +247,20 @@ def process_source(
                 filename_hint=f"{source.stem}-p{page.index:03d}" if is_document else None,
             )
             outputs.append(output)
+            page_records.append(
+                contracts.PageRecord(index=page.index, note=str(output), model=settings.model)
+            )
             page_ok = True
             if progress is not None:
                 progress(source, page.index, total, "ok")
             logger.info("处理完成: %s 第 %s 页 -> %s", source.name, page.index, output)
         except Exception as exc:  # 单页失败继续处理后续页面
             failed += 1
+            page_records.append(
+                contracts.PageRecord(
+                    index=page.index, status=contracts.STATUS_FAILED, model=settings.model
+                )
+            )
             _record_failure(settings, source, page.index, stage, exc)
             logger.error("%s 第 %s 页处理失败: %s", source.name, page.index, exc)
             if progress is not None:
@@ -298,13 +314,13 @@ def process_source(
             notes = [str(path) for path in outputs if Path(path).suffix.lower() == ".md"]
             pages_ok = max(0, processed_pages - failed)
             if dry_run:
-                status = "dry_run"
+                status = contracts.STATUS_DRY_RUN
             elif failed or pages_ok < pages.total or processed_pages < pages.total:
-                status = "partial"
+                status = contracts.STATUS_PARTIAL
             elif not notes:
-                status = "failed"
+                status = contracts.STATUS_FAILED
             else:
-                status = "complete"
+                status = contracts.STATUS_DONE
             manifest.write_manifest(
                 settings.output_dir,
                 source,
@@ -318,6 +334,9 @@ def process_source(
                 started_at=started_at,
                 vault_dir=str(settings.vault_dir),
                 notes=notes,
+                source_sha256=source_sha256,
+                pages=page_records,
+                model=settings.model,
             )
 
     if is_document:
@@ -338,14 +357,20 @@ def _run_once(settings: Settings, mock: bool, dry_run: bool, max_pages: int) -> 
         return 0
 
     failed = 0
+    skipped = 0
     for source in sources:
+        # 入口按内容摘要去重：同一文件没变且上次已完成，就不再重复识别（也不重复计费）
+        if manifest.already_done(settings.output_dir, source):
+            skipped += 1
+            logger.info("已处理完成且内容未变（sha256 一致），跳过: %s", source.name)
+            continue
         try:
             process_source(source, settings, mock=mock, dry_run=dry_run, max_pages=max_pages)
         except Exception as exc:  # 单个文件失败继续处理其余文件（失败已由 process_source 留痕）
             failed += 1
             logger.error("处理失败 %s: %s", source.name, exc)
 
-    logger.info("本次共处理 %d 个文件，失败 %d 个", len(sources) - failed, failed)
+    logger.info("本次共处理 %d 个文件，失败 %d 个，跳过 %d 个", len(sources) - failed - skipped, failed, skipped)
     return 1 if failed else 0
 
 

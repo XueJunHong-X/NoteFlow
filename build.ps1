@@ -1,9 +1,10 @@
 # NoteFlow 一键构建脚本（Windows PowerShell 5+）
 #
 # 用法：
-#   .\build.ps1                # 默认构建到 2026-11-11\note-flow-competition\outputs\NoteFlow
+#   .\build.ps1                # 版本取自仓库根 VERSION，构建到 2026-11-11\note-flow-competition\outputs\NoteFlow
 #   .\build.ps1 -SkipInstall   # 已装好依赖与 PyInstaller，跳过 pip
 #   .\build.ps1 -Console       # 构建带控制台窗口的版本（调试用）
+#   .\build.ps1 -Version 0.2.0 # 显式指定版本（必须与 VERSION 一致，否则直接报错）
 #   .\build.ps1 -DistRoot dist # 换产物输出目录（公开仓库使用者建议改成这个）
 #
 # 产物：<DistRoot>\NoteFlow\NoteFlow.exe（--onedir，启动快、被杀软误报少）
@@ -11,8 +12,8 @@
 param(
     [switch]$SkipInstall,
     [switch]$Console,
-    # 产物版本号：写进包内 VERSION.txt，发布 zip 与 GitHub Release 同名
-    [string]$Version = "0.1.2",
+    # 产物版本号：留空时从仓库根 VERSION 读取（单一版本源），写进包内 VERSION.txt / latest.json
+    [string]$Version = "",
     # 产物输出根目录（默认沿用备赛目录；公开仓库使用者可改成 .\dist）
     [string]$DistRoot = "2026-11-11\note-flow-competition\outputs"
 )
@@ -20,6 +21,22 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $RepoRoot
+
+# 版本单一源：仓库根 VERSION。显式传 -Version 时仍以参数为准，但会与 VERSION 做一致性校验。
+$VersionFile = Join-Path $RepoRoot "VERSION"
+if (-not (Test-Path $VersionFile)) {
+    throw "找不到版本文件：$VersionFile（VERSION 是版本唯一源）"
+}
+$FileVersion = ((Get-Content $VersionFile -Raw).Trim() -replace '^[vV]', '')
+if (-not $Version) {
+    $Version = $FileVersion
+} else {
+    $Version = ($Version.Trim() -replace '^[vV]', '')
+    if ($Version -ne $FileVersion) {
+        throw "版本不一致：-Version=$Version，但 VERSION=$FileVersion"
+    }
+}
+Write-Host "[0/4] 版本: v$Version（来源 VERSION）" -ForegroundColor Cyan
 
 $Python = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $Python)) {
@@ -149,6 +166,16 @@ if (-not (Test-Path $Exe)) {
     throw "打包结束但找不到 $Exe"
 }
 Set-Content -Path (Join-Path $DistPath "NoteFlow\VERSION.txt") -Value "v$Version" -Encoding utf8
+
+# 机器可读的版本清单：设置页「检查更新」与发布校验都以它为准（只描述，不自动下载）
+$Latest = [ordered]@{
+    version   = "v$Version"
+    app       = "NoteFlow"
+    artifact  = "NoteFlow-v$Version-win64.zip"
+    built_at  = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ssK")
+    console   = [bool]$Console
+}
+Set-Content -Path (Join-Path $DistPath "NoteFlow\latest.json") -Value ($Latest | ConvertTo-Json) -Encoding utf8
 
 # 体积裁剪：这两块运行时用不到，PyInstaller 的 hook 会把它们整包收进来。
 # opencv 的视频 I/O 编解码库（只做静态图处理）、PyMuPDF 的版面/表格 ONNX 模型（只做页面栅格化）。

@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from config import UNCLASSIFIED, Settings
-from src import failure_log, linker
+from src import failure_log, linker, storage
 from src.markdown_gen import is_weak_heading, render_markdown, sanitize_filename, truncate_filename
 from src.mindmap_gen import build_mermaid, build_mindmap_file
 
@@ -418,7 +418,7 @@ def archive_note(
         ) + "\n"
     body = _append_trailing(body, render_note)
 
-    _io_path(target).write_text(body, encoding="utf-8")
+    storage.atomic_write_text(_io_path(target), body)
     if plan.applied:
         logger.info("已注入 %d 条跨笔记双链: %s", len(plan.applied), "，".join(e.stem for e in plan.applied))
     logger.info("笔记已归档: %s（课程: %s，学科标签: %s）", target, course, subject)
@@ -426,14 +426,14 @@ def archive_note(
     if settings.mindmap_mode == "file":
         try:
             mindmap_path = target.with_name(f"{target.stem}-思维导图.md")
-            _io_path(mindmap_path).write_text(
+            storage.atomic_write_text(
+                _io_path(mindmap_path),
                 build_mindmap_file(
                     render_note,
                     target.name,
                     {"created": meta.get("created")},
                     related=plan.related_labels(str(render_note.get("title") or "")),
                 ),
-                encoding="utf-8",
             )
             logger.info("思维导图已生成: %s", mindmap_path)
         except Exception as exc:
@@ -658,7 +658,7 @@ def refresh_course_index(
 
     target = _course_index_path(course, settings)
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
-    _io_path(target).write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    storage.atomic_write_text(_io_path(target), "\n".join(lines).rstrip() + "\n")
     logger.info("课程索引已更新: %s（%d 篇）", target, len(entries))
     return target
 
@@ -701,7 +701,7 @@ def refresh_overview(settings: Settings, records: list[linker.NoteRecord] | None
 
     target = settings.vault_dir / "课程总览.md"
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
-    _io_path(target).write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    storage.atomic_write_text(_io_path(target), "\n".join(lines).rstrip() + "\n")
     logger.info("课程总览已更新: %s（%d 门课程）", target, total_courses)
     return target
 
@@ -904,7 +904,7 @@ def refresh_links(settings: Settings, vault_dir: Path | None = None) -> int:
                 ) + "\n"
             body = _append_trailing(body, note)
             if body != _io_path(record.path).read_text(encoding="utf-8"):
-                _io_path(record.path).write_text(body, encoding="utf-8")
+                storage.atomic_write_text(_io_path(record.path), body)
                 updated += 1
         except Exception as exc:  # 单篇失败继续刷新其余笔记
             failure_log.record(settings, record.path, None, "refresh_links", exc)
@@ -922,6 +922,7 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
         raise FileNotFoundError(f"待重建目录不存在: {notes_dir}")
 
     outputs: list[Path] = []
+    failed = 0
     for entry in sorted(_scan_root(notes_dir).rglob("*.md")):
         md = _logical_path(entry)
         try:
@@ -949,8 +950,17 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
 
             outputs.append(archive_note(note, meta, settings, document=document, filename_hint=md.stem))
         except Exception as exc:
+            # 单篇失败只降级：留痕后继续，不能中断整批重建
+            failed += 1
+            failure_log.record(settings, md, None, "rebuild_vault", exc)
             logger.error("重建失败 %s: %s", md.name, exc)
-    logger.info("离线重建完成：%d/%d 篇", len(outputs), len(list(notes_dir.rglob("*.md"))))
+    logger.info(
+        "离线重建完成：%d/%d 篇（失败 %d 篇，明细见 %s）",
+        len(outputs),
+        len(list(notes_dir.rglob("*.md"))),
+        failed,
+        settings.failure_log,
+    )
 
     if settings.link_enabled and outputs:
         try:
