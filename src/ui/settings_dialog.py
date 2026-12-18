@@ -590,6 +590,7 @@ class SettingsDialog(tk.Toplevel):
             cleanup_mode=cleanup_mode,
             cleanup_delete_allowed=bool(self.cleanup_delete_allowed_var.get()),
             cleanup_retention_days=int(self.cleanup_retention_var.get() or 7),
+            welcome_dismissed=bool(self._config.welcome_dismissed),
         )
         try:
             new_config.save()

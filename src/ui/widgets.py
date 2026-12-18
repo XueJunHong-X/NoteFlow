@@ -25,6 +25,188 @@ def elide(text: str, limit: int = 46) -> str:
     return text[: keep // 2] + "…" + text[-(keep - keep // 2) :]
 
 
+class Tooltip:
+    """长文本悬停提示：500ms 后弹出，跟随控件下方；文本为空不弹。"""
+
+    DELAY_MS = 500
+
+    def __init__(self, widget, text: str = "") -> None:
+        self._widget = widget
+        self._text = str(text or "")
+        self._job = None
+        self._tip = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def set_text(self, text: str) -> None:
+        self._text = str(text or "")
+
+    def _schedule(self, _event=None) -> None:
+        if not self._text:
+            return
+        self._cancel()
+        self._job = self._widget.after(self.DELAY_MS, self._show)
+
+    def _cancel(self) -> None:
+        if self._job is not None:
+            try:
+                self._widget.after_cancel(self._job)
+            except tk.TclError:
+                pass
+            self._job = None
+
+    def _show(self) -> None:
+        if not self._text or self._tip is not None:
+            return
+        try:
+            x = self._widget.winfo_rootx() + T.px(8)
+            y = self._widget.winfo_rooty() + self._widget.winfo_height() + T.px(6)
+        except tk.TclError:
+            return
+        self._tip = tk.Toplevel(self._widget)
+        self._tip.wm_overrideredirect(True)
+        try:
+            self._tip.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        tk.Label(
+            self._tip,
+            text=self._text,
+            bg=T.CARD,
+            fg=T.INK,
+            font=T.f(9),
+            justify="left",
+            padx=T.px(8),
+            pady=T.px(5),
+            relief="solid",
+            bd=1,
+            wraplength=T.px(420),
+        ).pack()
+        self._tip.wm_geometry(f"+{x}+{y}")
+
+    def _hide(self, _event=None) -> None:
+        self._cancel()
+        if self._tip is not None:
+            try:
+                self._tip.destroy()
+            except tk.TclError:
+                pass
+            self._tip = None
+
+
+class ScrollFrame(tk.Frame):
+    """可纵向滚动的容器：内容放进 .body。
+
+    窄窗口把右栏折到主栏下方时，内容会超过一屏，这里兜住而不是截断。
+    只有指针落在容器内才接管滚轮，日志文本框仍保留自己的滚动。
+    """
+
+    def __init__(self, master, bg: str = T.BG) -> None:
+        super().__init__(master, bg=bg, bd=0, highlightthickness=0)
+        self._canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0)
+        self._vbar = tk.Scrollbar(
+            self,
+            orient="vertical",
+            command=self._canvas.yview,
+            width=T.px(10),
+            bg=bg,
+            troughcolor=bg,
+            activebackground=T.BORDER_STRONG,
+            highlightthickness=0,
+            bd=0,
+        )
+        self._canvas.configure(yscrollcommand=self._vbar.set)
+        self._canvas.grid(row=0, column=0, sticky="nsew")
+        self._vbar.grid(row=0, column=1, sticky="ns")
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+
+        self.body = tk.Frame(self._canvas, bg=bg)
+        self._window = self._canvas.create_window((0, 0), window=self.body, anchor="nw")
+        self.body.bind("<Configure>", self._on_body_configure)
+        self._canvas.bind("<Configure>", self._on_canvas_configure)
+        self._canvas.bind_all("<MouseWheel>", self._on_wheel, add="+")
+        self._canvas.bind_all("<Button-4>", self._on_wheel, add="+")
+        self._canvas.bind_all("<Button-5>", self._on_wheel, add="+")
+
+    def _on_body_configure(self, _event=None) -> None:
+        self._canvas.configure(scrollregion=self._canvas.bbox("all"))
+
+    def _on_canvas_configure(self, event) -> None:
+        self._canvas.itemconfigure(self._window, width=event.width)
+
+    def _inside(self) -> bool:
+        try:
+            x, y = self.winfo_pointerxy()
+            widget = self.winfo_containing(x, y)
+        except tk.TclError:
+            return False
+        while widget is not None:
+            if widget is self:
+                return True
+            widget = getattr(widget, "master", None)
+        return False
+
+    def _on_wheel(self, event) -> None:
+        # 文本框 / 列表框自己会滚，别抢它的滚轮
+        if isinstance(event.widget, (tk.Text, tk.Listbox)):
+            return
+        if not self._inside():
+            return
+        if getattr(event, "num", None) == 4:
+            step = -1
+        elif getattr(event, "num", None) == 5:
+            step = 1
+        else:
+            step = -1 if getattr(event, "delta", 0) > 0 else 1
+        try:
+            self._canvas.yview_scroll(step, "units")
+        except tk.TclError:
+            pass
+
+
+class TabBar(tk.Frame):
+    """顶栏页签：下划线强调当前页，只发切换事件，不承载业务。"""
+
+    def __init__(self, master, tabs, on_change, font_size: int = 10) -> None:
+        super().__init__(master, bg=T.parent_bg(master))
+        self._bg = T.parent_bg(master)
+        self._on_change = on_change
+        self._font_size = font_size
+        self._tabs: dict[str, tuple[tk.Label, tk.Frame]] = {}
+        self._active = ""
+        for key, label in tabs:
+            holder = tk.Frame(self, bg=self._bg)
+            holder.pack(side="left", padx=(0, T.px(4)))
+            text = tk.Label(holder, text=label, bg=self._bg, fg=T.INK_SOFT, font=T.f(font_size))
+            text.pack(padx=T.px(12), pady=(T.px(5), T.px(4)))
+            underline = tk.Frame(holder, bg=self._bg, height=T.px(2))
+            underline.pack(fill="x")
+            for widget in (holder, text):
+                widget.configure(cursor="hand2")
+                widget.bind("<Button-1>", lambda _e, k=key: self._select(k))
+            self._tabs[key] = (text, underline)
+        if tabs:
+            self.set_active(tabs[0][0])
+
+    def set_active(self, key: str) -> None:
+        self._active = key
+        for name, (text, underline) in self._tabs.items():
+            active = name == key
+            text.configure(
+                fg=T.ACCENT_HOVER if active else T.INK_SOFT,
+                font=T.f(self._font_size, "bold" if active else "normal"),
+            )
+            underline.configure(bg=T.ACCENT if active else self._bg)
+
+    def _select(self, key: str) -> None:
+        if key == self._active:
+            return
+        self.set_active(key)
+        self._on_change(key)
+
+
 class Card(tk.Frame):
     """圆角白卡片：Canvas 画底，内容放在 body 里。
 
@@ -84,10 +266,11 @@ class RoundButton(tk.Canvas):
 
     KINDS = {
         "primary": {"fill": T.ACCENT, "hover": T.ACCENT_HOVER, "text": "#FFFFFF", "outline": "", "bold": True},
-        "secondary": {"fill": T.CARD, "hover": "#F2F5FD", "text": T.INK, "outline": T.BORDER_STRONG, "bold": False},
-        "soft": {"fill": T.ACCENT_SOFT, "hover": "#DCE8FF", "text": T.ACCENT, "outline": "", "bold": True},
-        "danger": {"fill": T.DANGER_SOFT, "hover": "#FDE4E1", "text": T.DANGER, "outline": "#F5C6C1", "bold": False},
-        "ghost": {"fill": None, "hover": "#EEF2FA", "text": T.MUTED, "outline": "", "bold": False},
+        "secondary": {"fill": T.CARD, "hover": "#F4EFE6", "text": T.INK, "outline": T.BORDER_STRONG, "bold": False},
+        # soft 的文字用深一档的 accent，保证浅底上的对比度 ≥ 4.5:1
+        "soft": {"fill": T.ACCENT_SOFT, "hover": "#DCE7FF", "text": T.ACCENT_HOVER, "outline": "", "bold": True},
+        "danger": {"fill": T.DANGER_SOFT, "hover": "#F6DCD7", "text": T.DANGER, "outline": "#E7B4AC", "bold": False},
+        "ghost": {"fill": None, "hover": "#F1ECE2", "text": T.INK_SOFT, "outline": "", "bold": False},
         "violet": {
             "fill": T.OBSIDIAN,
             "hover": T.OBSIDIAN_HOVER,
@@ -567,7 +750,7 @@ class ModeSwitch(tk.Canvas):
         ):
             center = half / 2 if index == 0 else half + half / 2
             active = (mode == "real") == selected_real
-            text_color = color if active else T.MUTED
+            text_color = color if active else T.INK_SOFT
             font_spec = font_selected if active else font_normal
             text_width = tkfont.Font(font=font_spec).measure(label)
             start = center - (text_width + dot + dot_gap) / 2
@@ -627,7 +810,7 @@ class ProgressBar(tk.Canvas):
         if width <= 2:
             return
         radius = height / 2
-        T.draw_round_rect(self, 0, 0, width, height, radius, fill="#EDF1F8", outline="")
+        T.draw_round_rect(self, 0, 0, width, height, radius, fill="#EDE7DB", outline="")
         if self._value is None:
             block = max(width * 0.28, T.px(40))
             x = -block + (width + block) * self._offset
@@ -665,11 +848,22 @@ class DropZone(tk.Frame):
             self.body,
             text="支持 图片 / PDF / GoodNotes 导出包 · 拖文件夹会设为收件箱",
             bg=T.CARD,
-            fg=T.MUTED,
+            fg=T.INK_SOFT,
             font=T.f(9),
             wraplength=T.px(460),
         )
-        self.hint.pack(pady=(T.px(4), T.px(10)))
+        self.hint.pack(pady=(T.px(4), T.px(2)))
+
+        # 格式与限制：写清楚「能丢什么、怎么计费」，避免用户拿不支持的文件试错
+        self.formats = tk.Label(
+            self.body,
+            text="JPG / PNG / BMP / WEBP · PDF · .goodnotes　｜　每个文件按页处理，真实识别每页一次模型调用",
+            bg=T.CARD,
+            fg=T.INK_SOFT,
+            font=T.f(8),
+            wraplength=T.px(520),
+        )
+        self.formats.pack(pady=(0, T.px(10)))
 
         buttons = tk.Frame(self.body, bg=T.CARD)
         buttons.pack()
@@ -680,7 +874,17 @@ class DropZone(tk.Frame):
         )
         self.btn_folder.pack(side="left")
 
-        for widget in (self._canvas, self.title, self.hint):
+        # 待处理队列：拖入 / 选择后先列出来，处理开始后仍可见
+        self._queue = tk.Frame(self.body, bg=T.CARD)
+        self._queue_title = tk.Label(
+            self._queue, text="", bg=T.CARD, fg=T.INK_SOFT, font=T.f(9, "bold"), anchor="w"
+        )
+        self._queue_title.pack(fill="x")
+        self._queue_rows = tk.Frame(self._queue, bg=T.CARD)
+        self._queue_rows.pack(fill="x", pady=(T.px(2), 0))
+        self._queue_items: list[tk.Label] = []
+
+        for widget in (self._canvas, self.title, self.hint, self.formats):
             widget.configure(cursor="hand2")
             widget.bind("<Button-1>", lambda _e: self._pick(on_pick_files))
             widget.bind("<Enter>", self._on_enter)
@@ -696,12 +900,47 @@ class DropZone(tk.Frame):
         self._enabled = enabled
         self.btn_files.set_enabled(enabled)
         self.btn_folder.set_enabled(enabled)
-        for widget in (self._canvas, self.title, self.hint):
+        for widget in (self._canvas, self.title, self.hint, self.formats):
             widget.configure(cursor="hand2" if enabled else "arrow")
         self._redraw()
 
     def set_hint(self, text: str) -> None:
         self.hint.configure(text=text)
+
+    def set_queue(self, items: list[str]) -> None:
+        """待处理队列：最多列 3 条，其余折成「还有 N 个」；空列表则整块收起。"""
+        for label in self._queue_items:
+            label.destroy()
+        self._queue_items = []
+        names = [str(item) for item in items if str(item)]
+        if not names:
+            self._queue.pack_forget()
+            return
+        self._queue_title.configure(text=f"待处理 {len(names)} 个文件")
+        for name in names[:3]:
+            label = tk.Label(
+                self._queue_rows,
+                text="· " + elide(name, 48),
+                bg=T.CARD,
+                fg=T.INK_SOFT,
+                font=T.f(8),
+                anchor="w",
+            )
+            label.pack(fill="x")
+            Tooltip(label, name)
+            self._queue_items.append(label)
+        if len(names) > 3:
+            label = tk.Label(
+                self._queue_rows,
+                text=f"· 还有 {len(names) - 3} 个文件",
+                bg=T.CARD,
+                fg=T.MUTED,
+                font=T.f(8),
+                anchor="w",
+            )
+            label.pack(fill="x")
+            self._queue_items.append(label)
+        self._queue.pack(fill="x", pady=(T.px(10), 0))
 
     def _pick(self, callback) -> None:
         if self._enabled and callback is not None:
@@ -729,8 +968,8 @@ class DropZone(tk.Frame):
         if width <= 2 or height <= 2:
             return
         self._canvas.delete("all")
-        fill = "#FBFCFF" if (self._hover and self._enabled) else T.CARD
-        outline = T.ACCENT if (self._hover and self._enabled) else "#C9D3E6"
+        fill = "#FFFCF4" if (self._hover and self._enabled) else T.CARD
+        outline = T.ACCENT if (self._hover and self._enabled) else T.BORDER_STRONG
         inset = T.px(1)
         T.draw_round_rect(self._canvas, inset, inset, width - inset, height - inset, self._radius, fill=fill, outline="")
         dash_inset = T.px(3)
@@ -755,35 +994,271 @@ class DropZone(tk.Frame):
             return value * k
 
         pad = T.ACCENT_SOFT
-        T.draw_round_rect(canvas, s(8), s(3), s(30), s(37), s(6), fill="#FFFFFF", outline="#C7D2E8", width=T.px(2))
-        canvas.create_line(s(23), s(3), s(30), s(10), fill="#C7D2E8", width=T.px(2))
+        T.draw_round_rect(canvas, s(8), s(3), s(30), s(37), s(6), fill="#FFFFFF", outline=T.BORDER_STRONG, width=T.px(2))
+        canvas.create_line(s(23), s(3), s(30), s(10), fill=T.BORDER_STRONG, width=T.px(2))
         for y in (17, 23, 29):
-            canvas.create_line(s(14), s(y), s(24 if y < 29 else 20), s(y), fill="#C7D2E8", width=T.px(2))
+            canvas.create_line(s(14), s(y), s(24 if y < 29 else 20), s(y), fill=T.BORDER_STRONG, width=T.px(2))
         canvas.create_oval(s(27), s(27), s(45), s(45), fill=pad, outline="")
         canvas.create_line(s(36), s(31), s(36), s(40), fill=T.ACCENT, width=T.px(2))
         canvas.create_line(s(32), s(36), s(36), s(40), s(40), s(36), fill=T.ACCENT, width=T.px(2))
 
 
+class ExtremeText(tk.Frame):
+    """极限长文本：只读 + 独立滚动，超长错误/路径不会把布局撑破。"""
+
+    def __init__(self, master, text: str = "", height: int = 6, bg: str = T.CARD) -> None:
+        super().__init__(master, bg=bg, bd=0, highlightthickness=0)
+        self.text = tk.Text(
+            self,
+            height=height,
+            wrap="word",
+            font=T.mono(9),
+            bg="#FBF8F2",
+            fg=T.INK_SOFT,
+            insertbackground=T.INK,
+            relief="flat",
+            bd=0,
+            padx=T.px(8),
+            pady=T.px(6),
+            state="disabled",
+            highlightthickness=0,
+        )
+        self.text.grid(row=0, column=0, sticky="nsew")
+        scroll = tk.Scrollbar(
+            self,
+            command=self.text.yview,
+            bg="#FBF8F2",
+            troughcolor="#FBF8F2",
+            activebackground=T.BORDER_STRONG,
+            highlightthickness=0,
+            bd=0,
+            width=T.px(10),
+        )
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.text.configure(yscrollcommand=scroll.set)
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        self.set_text(text)
+
+    def set_text(self, text: str) -> None:
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+        self.text.insert("1.0", str(text or ""))
+        self.text.configure(state="disabled")
+
+
+class EmptyState(tk.Frame):
+    """空态：首次使用、没有笔记、没有待处理文件时给下一步动作，而不是留白。"""
+
+    def __init__(
+        self,
+        master,
+        title: str = "还没有内容",
+        hint: str = "",
+        action=None,
+        action_text: str = "去处理",
+        bg: str = T.CARD,
+    ) -> None:
+        super().__init__(master, bg=bg)
+        self._bg = bg
+        self._marker = tk.Canvas(self, width=T.px(40), height=T.px(40), bg=bg, highlightthickness=0, bd=0)
+        self._marker.pack(pady=(T.px(8), T.px(4)))
+        self.title = tk.Label(self, text=title, bg=bg, fg=T.INK, font=T.f(10, "bold"))
+        self.title.pack()
+        self.hint = tk.Label(
+            self,
+            text=hint,
+            bg=bg,
+            fg=T.INK_SOFT,
+            font=T.f(9),
+            justify="center",
+            wraplength=T.px(420),
+        )
+        self.hint.pack(pady=(T.px(3), T.px(6)))
+        if action is not None:
+            RoundButton(self, action_text, command=action, kind="ghost", height=28, font_size=9, padx=12).pack(
+                pady=(0, T.px(6))
+            )
+        self.after_idle(self._draw_marker)
+
+    def _draw_marker(self) -> None:
+        self._marker.delete("all")
+        size = T.px(40)
+        self._marker.create_oval(
+            T.px(6), T.px(6), size - T.px(6), size - T.px(6),
+            outline=T.BORDER_STRONG, width=T.px(1), dash=(T.px(3), T.px(3)),
+        )
+        self._marker.create_line(
+            T.px(20), T.px(13), T.px(20), T.px(24), fill=T.MUTED, width=T.px(2), capstyle="round"
+        )
+        self._marker.create_oval(T.px(19), T.px(27), T.px(21), T.px(29), fill=T.MUTED, outline="")
+
+
+class LoadingState(tk.Frame):
+    """加载态：一句明确的「正在做什么」+ 细进度条，不做花哨动效。"""
+
+    def __init__(self, master, text: str = "正在加载…", bg: str = T.CARD) -> None:
+        super().__init__(master, bg=bg)
+        self.label = tk.Label(self, text=text, bg=bg, fg=T.INK_SOFT, font=T.f(9))
+        self.label.pack(pady=(T.px(12), T.px(6)))
+        self.bar = ProgressBar(self, height=4)
+        self.bar.pack(fill="x", padx=T.px(28), pady=(0, T.px(12)))
+        self.bar.set_value(None)
+
+    def set_text(self, text: str) -> None:
+        self.label.configure(text=text)
+
+
+class ErrorState(tk.Frame):
+    """错误态：红色提示 + 可操作按钮；超长报错自动折叠进 ExtremeText。"""
+
+    LONG_TEXT = 240
+
+    def __init__(
+        self,
+        master,
+        title: str = "出错了",
+        detail: str = "",
+        on_retry=None,
+        bg: str = T.CARD,
+    ) -> None:
+        super().__init__(master, bg=bg)
+        self._bg = bg
+        self._on_retry = on_retry
+        self.panel = tk.Frame(self, bg=T.DANGER_SOFT)
+        self.panel.pack(fill="x", padx=T.px(2), pady=T.px(2))
+
+        head = tk.Frame(self.panel, bg=T.DANGER_SOFT)
+        head.pack(fill="x", padx=T.px(12), pady=(T.px(10), T.px(2)))
+        badge = tk.Canvas(head, width=T.px(20), height=T.px(20), bg=T.DANGER_SOFT, highlightthickness=0, bd=0)
+        badge.pack(side="left")
+        badge.create_oval(T.px(1), T.px(1), T.px(19), T.px(19), fill=T.DANGER, outline="")
+        badge.create_text(T.px(10), T.px(10), text="!", fill="#FFFFFF", font=T.f(10, "bold"))
+        self.title = tk.Label(head, text=title, bg=T.DANGER_SOFT, fg=T.DANGER, font=T.f(10, "bold"))
+        self.title.pack(side="left", padx=(T.px(6), 0))
+        if on_retry is not None:
+            RoundButton(head, "重试", command=on_retry, kind="danger", height=26, font_size=8, padx=10).pack(
+                side="right"
+            )
+
+        self.detail = str(detail or "")
+        self._detail_label: tk.Label | None = None
+        self._detail_text: ExtremeText | None = None
+        if len(self.detail) > self.LONG_TEXT:
+            # 极限态：报错太长时只展示可滚动文本，首屏高度不失控
+            self._detail_text = ExtremeText(self.panel, self.detail, height=5, bg=T.DANGER_SOFT)
+            self._detail_text.pack(fill="x", padx=T.px(12), pady=(0, T.px(10)))
+        else:
+            self._detail_label = tk.Label(
+                self.panel,
+                text=self.detail,
+                bg=T.DANGER_SOFT,
+                fg=T.INK_SOFT,
+                font=T.f(9),
+                justify="left",
+                anchor="w",
+                wraplength=T.px(520),
+            )
+            self._detail_label.pack(fill="x", padx=T.px(12), pady=(0, T.px(10)))
+
+
+class RecentNotes(tk.Frame):
+    """最近笔记：标题省略 + Tooltip 看全路径；点击打开所在目录。"""
+
+    def __init__(self, master, on_open, limit: int = 3, bg: str = T.CARD) -> None:
+        super().__init__(master, bg=bg)
+        self._bg = bg
+        self._on_open = on_open
+        self._limit = limit
+
+    def set_items(self, items: list[dict]) -> None:
+        for child in self.winfo_children():
+            child.destroy()
+        items = list(items or [])[: self._limit]
+        if not items:
+            tk.Label(
+                self,
+                text="还没有归档笔记，处理一次就会出现。",
+                bg=self._bg,
+                fg=T.INK_SOFT,
+                font=T.f(9),
+                anchor="w",
+            ).pack(fill="x", pady=T.px(2))
+            return
+        for item in items:
+            path = str(item.get("path", ""))
+            row = tk.Frame(self, bg=self._bg, cursor="hand2")
+            row.pack(fill="x", pady=(0, T.px(6)))
+            title = tk.Label(
+                row,
+                text=elide(item.get("title", "未命名"), 28),
+                bg=self._bg,
+                fg=T.INK_SOFT,
+                font=T.f(9, "bold"),
+                anchor="w",
+                cursor="hand2",
+            )
+            title.pack(fill="x")
+            meta = tk.Label(
+                row,
+                text=elide(item.get("meta", ""), 34),
+                bg=self._bg,
+                fg=T.MUTED,
+                font=T.f(8),
+                anchor="w",
+                cursor="hand2",
+            )
+            meta.pack(fill="x")
+            for widget in (row, title, meta):
+                widget.bind("<Button-1>", lambda _e, p=path: self._activate(p))
+            Tooltip(title, path)
+        tk.Frame(self, bg=T.BORDER, height=T.px(1)).pack(fill="x")
+
+    def _activate(self, path: str) -> None:
+        if path and self._on_open is not None:
+            self._on_open(path)
+
+
 class LogPanel(tk.Frame):
     """深色日志控制台，按级别着色，行数有上限。"""
 
-    def __init__(self, master, height: int = 12) -> None:
+    def __init__(self, master, height: int = 12, collapsed: bool = True) -> None:
         super().__init__(master, bg=T.CARD)
         header = tk.Frame(self, bg=T.CARD)
         header.pack(fill="x")
         tk.Label(header, text="运行日志", bg=T.CARD, fg=T.INK, font=T.f(11, "bold")).pack(side="left")
         self._autoscroll = True
+        self._collapsed = bool(collapsed)
+        self.btn_toggle = RoundButton(
+            header, "展开" if collapsed else "收起", command=self.toggle, kind="ghost", height=26, font_size=8, padx=10
+        )
+        self.btn_toggle.pack(side="right")
         self.btn_clear = RoundButton(header, "清空", command=self.clear, kind="ghost", height=26, font_size=8, padx=10)
         self.btn_clear.pack(side="right")
         self.btn_copy = RoundButton(
             header, "复制", command=self.copy, kind="ghost", height=26, font_size=8, padx=10
         )
         self.btn_copy.pack(side="right", padx=(0, 4))
+        # 失败红色提示：默认只露一行，点它才展开日志，避免平时占地方
+        self._notice = tk.Label(
+            header,
+            text="",
+            bg=T.DANGER_SOFT,
+            fg=T.DANGER,
+            font=T.f(8),
+            padx=T.px(8),
+            pady=T.px(2),
+            cursor="hand2",
+        )
+        self._notice.bind("<Button-1>", lambda _e: self.expand())
 
-        wrapper = tk.Frame(self, bg=T.LOG_BG)
-        wrapper.pack(fill="both", expand=True, pady=(T.px(8), 0))
-        wrapper.grid_rowconfigure(0, weight=1)
-        wrapper.grid_columnconfigure(0, weight=1)
+        self._wrapper = tk.Frame(self, bg=T.LOG_BG)
+        self._wrapper.grid_rowconfigure(0, weight=1)
+        self._wrapper.grid_columnconfigure(0, weight=1)
+        if not collapsed:
+            self._wrapper.pack(fill="both", expand=True, pady=(T.px(8), 0))
+
+        wrapper = self._wrapper
 
         self.text = tk.Text(
             wrapper,
@@ -844,6 +1319,33 @@ class LogPanel(tk.Frame):
         self.clipboard_clear()
         self.clipboard_append(content)
 
+    def set_collapsed(self, collapsed: bool) -> None:
+        self._collapsed = bool(collapsed)
+        if self._collapsed:
+            self._wrapper.pack_forget()
+            self.btn_toggle.set_text("展开")
+        else:
+            self._wrapper.pack(fill="both", expand=True, pady=(T.px(8), 0))
+            self.btn_toggle.set_text("收起")
+
+    def toggle(self) -> None:
+        self.set_collapsed(not self._collapsed)
+
+    def expand(self) -> None:
+        if self._collapsed:
+            self.set_collapsed(False)
+
+    def notify_failure(self, count: int) -> None:
+        """失败时在标题栏挂一条红色提示，点一下展开日志；不自动展开打断用户。"""
+        if count <= 0:
+            self.hide_failure_notice()
+            return
+        self._notice.configure(text=f"{count} 项失败 · 查看日志")
+        self._notice.pack(side="right", padx=(0, T.px(6)))
+
+    def hide_failure_notice(self) -> None:
+        self._notice.pack_forget()
+
 
 class FailurePanel(tk.Frame):
     """失败项列表：名称 + 中文原因，最多展示 3 条，可一键全部重试。"""
@@ -900,14 +1402,16 @@ class FailurePanel(tk.Frame):
             name = item.get("name", "未知文件")
             page = item.get("page")
             title = f"{name} · 第 {page} 页" if page else name
-            tk.Label(row, text=elide(title, 56), bg=T.CARD, fg=T.INK_SOFT, font=T.f(9, "bold"), anchor="w").pack(
-                fill="x"
+            title_label = tk.Label(
+                row, text=elide(title, 56), bg=T.CARD, fg=T.INK_SOFT, font=T.f(9, "bold"), anchor="w"
             )
+            title_label.pack(fill="x")
+            Tooltip(title_label, str(title))
             tk.Label(
                 row,
                 text=item.get("reason", "处理失败"),
                 bg=T.CARD,
-                fg=T.MUTED,
+                fg=T.INK_SOFT,
                 font=T.f(9),
                 anchor="w",
                 justify="left",
@@ -924,7 +1428,7 @@ class Banner(tk.Frame):
     """顶部提示条：配置修正、目录不可写、缺少 Key 之类都放这里。"""
 
     COLORS = {
-        "info": (T.ACCENT_SOFT, T.ACCENT),
+        "info": (T.ACCENT_SOFT, T.ACCENT_HOVER),
         "warn": (T.WARN_SOFT, T.WARN),
         "error": (T.DANGER_SOFT, T.DANGER),
         "success": (T.SUCCESS_SOFT, T.SUCCESS),
