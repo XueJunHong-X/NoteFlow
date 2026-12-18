@@ -11,7 +11,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 from src.appconfig import AppConfig
-from src.controller import test_connection
+from src.controller import check_update, test_connection
+from src.manifest import app_version
 from src.openers import open_manual
 
 from . import theme as T
@@ -26,6 +27,8 @@ class SettingsDialog(tk.Toplevel):
         self._test_queue: queue.Queue[tuple[bool, str]] = queue.Queue()
         self._testing = False
         self._closed = False
+        self._checking_update = False
+        self._update_queue: queue.Queue[tuple[bool, str]] = queue.Queue()
         # 本次打开时的 Key 与刚刚测试通过的 Key：用于区分「已保存并验证」和「刚改过未验证」
         self._initial_key = (config.api_key or "").strip()
         self._tested_key: str | None = None
@@ -81,7 +84,23 @@ class SettingsDialog(tk.Toplevel):
         wrap = tk.Frame(self._content, bg=T.BG)
         wrap.pack(fill="both", expand=True, padx=T.px(20), pady=T.px(18))
 
-        tk.Label(wrap, text="设置", bg=T.BG, fg=T.INK, font=T.f(15, "bold"), anchor="w").pack(fill="x")
+        header = tk.Frame(wrap, bg=T.BG)
+        header.pack(fill="x")
+        tk.Label(header, text="设置", bg=T.BG, fg=T.INK, font=T.f(15, "bold"), anchor="w").pack(side="left")
+        self.update_label = tk.Label(
+            header, text=f"v{app_version()}", bg=T.BG, fg=T.MUTED_LIGHT, font=T.f(8), anchor="e"
+        )
+        self.update_label.pack(side="right", padx=(T.px(8), 0))
+        self.btn_update = RoundButton(
+            header,
+            "检查更新",
+            command=self._start_update_check,
+            kind="soft",
+            height=28,
+            font_size=8,
+            padx=10,
+        )
+        self.btn_update.pack(side="right")
         tk.Label(
             wrap,
             text="所有配置只保存在本机 %APPDATA%\\NoteFlow\\config.json，不会写进代码或安装包。",
@@ -618,6 +637,36 @@ class SettingsDialog(tk.Toplevel):
         except tk.TclError:
             pass
         self.destroy()
+
+    # ---------------- 检查更新（只提示，不自动下载） ----------------
+
+    def _start_update_check(self) -> None:
+        if self._checking_update:
+            return
+        self._checking_update = True
+        self.btn_update.set_enabled(False)
+        self.update_label.configure(text=f"v{app_version()} · 检查中…")
+        threading.Thread(
+            target=lambda: self._update_queue.put(check_update(app_version())),
+            name="noteflow-update-check",
+            daemon=True,
+        ).start()
+        self.after(150, self._poll_update)
+
+    def _poll_update(self) -> None:
+        if self._closed:
+            return
+        try:
+            has_update, text = self._update_queue.get_nowait()
+        except queue.Empty:
+            self.after(150, self._poll_update)
+            return
+        self._checking_update = False
+        self.btn_update.set_enabled(True)
+        self.update_label.configure(
+            text=f"v{app_version()}" + ("（有新版本）" if has_update else "")
+        )
+        messagebox.showinfo("检查更新 · NoteFlow", text, parent=self)
 
     # ---------------- 连接测试 ----------------
 

@@ -20,6 +20,7 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from config import Settings
+from src import manifest
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,11 @@ class FolderWatcher:
         self._worker = threading.Thread(target=self._work, name="noteflow-worker", daemon=True)
 
     def submit(self, path: Path) -> None:
-        """入口：去重后放入处理队列。"""
+        """入口：去重后放入处理队列。
+
+        先按 mtime 记录挡掉重复事件，再按处理清单的 source_sha256 + done 挡掉
+        「同一份内容已经完整处理过」的文件（保留旧 source_id 路径指纹逻辑）。
+        """
         try:
             path = path.resolve()
         except OSError:
@@ -157,6 +162,14 @@ class FolderWatcher:
                 logger.debug("已处理过，跳过: %s", path.name)
                 return
             self._pending.add(path)
+
+        if manifest.already_done(self._settings.output_dir, path):
+            with self._lock:
+                self._pending.discard(path)
+            logger.debug("处理清单显示内容未变且已完成，跳过: %s", path.name)
+            self._registry.mark(path)  # 记下 mtime，下次连摘要都不用算
+            return
+
         self._queue.put(path)
 
     def process_existing_files(self) -> int:

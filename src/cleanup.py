@@ -452,7 +452,8 @@ class CleanupService:
             return Check("fail", "无法计算来源指纹"), []
         if not data:
             return Check("fail", "缺少 NoteFlow 处理清单（旧笔记或未处理完成）"), []
-        if data.get("status") != "complete":
+        # schema 2 起「全部成功」写作 done；旧清单仍可能是 complete，两种都认
+        if data.get("status") not in ("complete", "done"):
             return Check("fail", f"处理未完成：status={data.get('status')}"), []
         if self._has_later_failure(path, data):
             return Check("fail", "处理完成后又出现过失败记录"), []
