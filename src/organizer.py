@@ -133,6 +133,48 @@ def _unquote(value: str) -> str:
     return value
 
 
+def _parse_inline_list(value: str) -> list[str]:
+    """解析 YAML 行内列表（如 ``tags: [笔记]`` / ``["a", "b"]``）。
+
+    只支持 NoteFlow 自己会写出的简单子集：逗号分隔、可带单双引号、不支持嵌套。
+    旧版笔记用行内写法，若按字符串返回，调用方 ``for tag in tags`` 会把每个字符
+    当成一个标签，导致课程分布、标签统计和双链全部失真。
+    """
+    inner = value.strip()[1:-1].strip()
+    if not inner:
+        return []
+
+    items: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    escaped = False
+    for char in inner:
+        if escaped:
+            buffer.append(char)
+            escaped = False
+            continue
+        if char == "\\":
+            buffer.append(char)
+            escaped = True
+            continue
+        if quote is not None:
+            buffer.append(char)
+            if char == quote:
+                quote = None
+            continue
+        if char in ("'", '"'):
+            quote = char
+            buffer.append(char)
+            continue
+        if char == ",":
+            items.append("".join(buffer).strip())
+            buffer = []
+            continue
+        buffer.append(char)
+    items.append("".join(buffer).strip())
+    return [_unquote(item) for item in items if item]
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """拆出 frontmatter 与正文，解析失败时按无 frontmatter 处理。"""
     text = text.replace("\r\n", "\n")
@@ -163,7 +205,11 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         value = value.strip()
         current_key = key
         if value:
-            data[key] = _unquote(value)
+            # 行内列表与块列表统一成 list：下游都按 list 迭代
+            if value.startswith("[") and value.endswith("]"):
+                data[key] = _parse_inline_list(value)
+            else:
+                data[key] = _unquote(value)
         else:
             data[key] = []
     return data, body
