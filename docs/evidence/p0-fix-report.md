@@ -3,9 +3,10 @@
 - 执行日期：2026-12-21
 - 分支：`release/0.3.0`
 - 基线：`1c3d3c1fddea83b2e4ab31a01dcf2c1d2f624f9d`（其父为 `a507d069d0e2a3a27133553118527a0d86efc7a9`）
-- 修复提交：`7928af0fe95e8148348b78b7e88ad9b4264c7890`
+- 代码修复提交：`7928af0fe95e8148348b78b7e88ad9b4264c7890`（含代码、测试与运行证据）
+- 最终 HEAD：以 `release/0.3.0` 分支 ref 和外部交付回执为准（报告文件不能内嵌包含自身的提交 SHA）。
 - 提交主题：`fix(v0.3): 修复 P0 写入、契约、重建与交付阻塞`
-- 历史：未 rebase、未 amend、未改提交日期、未删除 11–15 的提交；原 `main` 与 v0.1.x tag/Release 未动。
+- 历史：未 rebase，未改动 `1c3d3c1` 及更早提交的日期，未删除 11–15 的提交；原 `main` 与 v0.1.x tag/Release 未动。本地新提交在交付前补入本报告时曾 amend 一次，未推送，也未触及任何旧提交；此后的交付说明使用新提交追加。
 - 工作区：提交后仅用户上传的 `.attachments/` 未跟踪；`.venv/`、`output/` 均被忽略，未提交。
 
 ## 总结
@@ -22,7 +23,7 @@
 | demo 与 CLI | `python demo.py --mock --clean` 退出 0，2 成功；CLI `--once --mock` 首次 1 成功、二次 sha256 去重跳过 | `demo-mock-linux.log`、`cli-once-linux.log`、`manifest-confidence-linux.log` |
 | 版本统一 | `VERSION=0.3.0`；README、项目说明、构建/发布示例一致；清单 `app_version=0.3.0` | `manifest.APP_VERSION` 断言通过；无已跟踪 VERSION.txt，包内文件由 `build.ps1` 生成 |
 | push | **未成功**：无 GitHub 用户名/凭据，exit 128；仅尝试一次，未使用 token、未推 main | 见下文推送命令 |
-| bundle | `release-0.3.0-p0.bundle` 含 `main` 与 `release/0.3.0`，完整历史，已实际 clone 验证 | SHA-256 `5e9a82865264e2d8af382dbaf418b61586c34c83cc6ba11245c467d280daafc3`；clone HEAD 与 VERSION 均正确 |
+| bundle | `release-0.3.0-p0.bundle` 含 `main` 与 `release/0.3.0`，完整历史；最终 SHA 见外部交付回执 | 每次重建后均执行 `git bundle verify` 与实际 clone，核对 HEAD、VERSION、CI/证据文件 |
 
 ## 逐项文件清单与实现说明
 
@@ -205,12 +206,11 @@ git push origin release/0.3.0
 没有作为交付物保留。随后以原始完整 `release-0.3.0.bundle` 克隆出完整临时仓库，
 仅 fetch 本次 `release/0.3.0` 新提交并重新打包。
 
-最终结果：
+最终结果（以外部交付回执中的最终 HEAD/SHA-256 为准）：
 
 ```text
-SHA-256 5e9a82865264e2d8af382dbaf418b61586c34c83cc6ba11245c467d280daafc3
 refs/heads/main             87b84c1a5cb99fc42bc89103524aa23f9ff90dff
-refs/heads/release/0.3.0    7928af0fe95e8148348b78b7e88ad9b4264c7890
+refs/heads/release/0.3.0    见外部交付回执
 git bundle verify           可以，记录一个完整历史
 git clone --branch ...      PASS，HEAD 与 VERSION=0.3.0、CI/证据文件均存在
 ```
