@@ -1,0 +1,17 @@
+COMMAND: replicate Ubuntu CI job steps locally (release/0.3.0 stage6)
+STARTED: 2026-12-21T02:12:48+08:00
+=== STEP: pip install -r requirements.txt pytest ===
+pip install OK
+=== STEP: python -m pytest -q ===
+129 passed, 2 skipped in 2.45s
+PYTEST_EXIT=0
+=== STEP: python demo.py --mock --clean --out $RUNNER_TEMP/noteflow-demo ===
+DEMO_EXIT=0
+课程总览.md
+未分类
+=== STEP: python gui.py --selftest ===
+{"mode": "offline-mock", "frozen": false, "samples": ["sample_note_01.png", "sample_note_02.png"], "notes": ["/home/trae/Documents/NoteFlow/output/selftest/vault/未分类/Biology - Photosynthesis.md", "/home/trae/Documents/NoteFlow/output/selftest/vault/未分类/Calculus - Limits.md"], "elapsed_sec": 0.4, "vault": "/home/trae/Documents/NoteFlow/output/selftest/vault", "watch_dir": "/home/trae/Documents/NoteFlow/inbox", "ok": true}
+SELFTEST_EXIT=0
+=== STEP: Xvfb GUI window smoke ===
+xvfb-run 不可用，GUI 窗口冒烟无法本机复刻（容器无 X server）
+FINISHED: 2026-12-21T02:12:53+08:00

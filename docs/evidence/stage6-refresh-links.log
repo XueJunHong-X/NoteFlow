@@ -1,0 +1,14 @@
+COMMAND: main.py --refresh-links 连跑两次（demo vault）
+STARTED: 2026-12-21T02:10:27+08:00
+02:10:28 [INFO] src.linker: vault 笔记数 2 少于冷启动阈值 3，本次不生成跨笔记链接
+02:10:28 [INFO] src.organizer: 双链全量刷新完成：2/2 篇有变化
+02:10:28 [INFO] noteflow: 双链刷新完成：2 篇笔记有更新
+EXIT_1=0
+ROUND 1: vault 有变化
+02:10:28 [INFO] src.linker: vault 笔记数 2 少于冷启动阈值 3，本次不生成跨笔记链接
+02:10:28 [INFO] src.organizer: 双链全量刷新完成：0/2 篇有变化
+02:10:28 [INFO] noteflow: 双链刷新完成：0 篇笔记有更新
+EXIT_2=0
+ROUND 2: vault 无变化（幂等）
+两次 refresh 结果逐字节一致
+FINISHED: 2026-12-21T02:10:28+08:00
