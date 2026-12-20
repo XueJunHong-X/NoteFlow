@@ -1,0 +1,33 @@
+NoteFlow v0.3.0 · 第 10 阶段交付 SHA-256 清单
+日期：2026-12-21（Asia/Shanghai）
+分支：release/0.3.0
+最终 commit：60b76f206701d9a29eb75145e48779ff17945108
+main（未动）：87b84c1a5cb99fc42bc89103524aa23f9ff90dff
+最终 bundle：/trae/shared/agv2_b3ed7c6e2cfaf8adc256e587754ddb1149f9c64f/noteflow-v030/release-0.3.0-delivery.bundle
+最终 bundle SHA-256：a4fb0dad147c1f79661e2d1e210f18ce131c01eabcc6bb1d2daea3ec22909bff
+最终 bundle 大小：3,702,976 字节（含完整 main 14 提交、release/0.3.0 53 提交、首提交 929460b）
+
+== deliverables/ 交付副本（本目录） ==
+87e6af6420f769daeac1342f2eb0e49bafd93bc1d44e9c962e95deeac44d3327  NoteFlow-v0.3.0-参赛交付报告.md
+74f926efbd06a77f9d8a58f78696dbf47bf23428742e999f4861fe113c13cb44  demo-index.html
+ec23a2d14d0a890387c80cfd45cb8b1ec6fcb3ca6bf559c6210a71ef8be73b56  NoteFlow-v0.3.0-demo.zip
+725049dd79ac80c26b6b22a8d13f2bd900823a5359b98e481c587c1ed32ff8f5  screenshot-list.md
+7f6f86cc0f47301ead5286bacfc0a7c519514b5858df82b28c91e73955801273  video-script-3min.md
+751dfedcbad7c35402c09b2e99afd00e996e2dbef49152db5cde85515fb271a3  structured-vs-transcript.html
+1370088e8977d2560e06b34baf1d758f172b4a65c51df8474f212e87e56212cb  experience-review.md
+5180ca3f0c754675ecc61c063dc8078b58b31b0cb872e92dbec39e73ed4f88f1  submission-checklist.md
+
+== 仓库关键文件（release/0.3.0 @ 60b76f2） ==
+74f926efbd06a77f9d8a58f78696dbf47bf23428742e999f4861fe113c13cb44  docs/demo/index.html
+751dfedcbad7c35402c09b2e99afd00e996e2dbef49152db5cde85515fb271a3  docs/materials/structured-vs-transcript.html
+a04ca5ccc3845ff182fe17c8d5a006c75bcd2489618d8cfe1a311a0b3ae4f4c0  docs/materials/screenshots/S3-before-after.png
+4dbe0e7134ca98b4e1ce2d9c1cc88bc66f6f7d330b0ba281b6ff109a15b5bb8d  docs/materials/screenshots/S4-structured-vs-transcript.png
+725049dd79ac80c26b6b22a8d13f2bd900823a5359b98e481c587c1ed32ff8f5  docs/materials/screenshot-list.md
+7f6f86cc0f47301ead5286bacfc0a7c519514b5858df82b28c91e73955801273  docs/materials/video-script-3min.md
+5180ca3f0c754675ecc61c063dc8078b58b31b0cb872e92dbec39e73ed4f88f1  docs/提交清单/submission-checklist.md
+87e6af6420f769daeac1342f2eb0e49bafd93bc1d44e9c962e95deeac44d3327  docs/交付/NoteFlow-v0.3.0-参赛交付报告.md
+a0f9e1bb84fcad0d1054193d12fd00d79dc98b96ed3383458d4d3bd28ea271f8  docs/项目说明.md
+3810ac6d91ac98e4a61c9b091c8befcf76735d3053e229824ed8ab5edb2bac99  README.md
+
+== 待 Windows 打包后填入（当前不编造） ==
+NoteFlow-v0.3.0-win64.zip：体积待定 / SHA-256 待定
