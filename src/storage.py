@@ -28,6 +28,9 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 TEMP_SUFFIX = ".tmp"
+# 临时文件用固定短前缀，不继承目标文件名：目标名接近 240 字符时，
+# `.{name}.` 前缀再加 mkstemp 随机段会超过 POSIX 255 字节 / Windows 255 UTF-16 上限。
+TEMP_PREFIX = ".nf-"
 CHUNK_SIZE = 1 << 20
 
 
@@ -173,7 +176,7 @@ def atomic_write_text(
     parent = target.parent
     parent.mkdir(parents=True, exist_ok=True)
     policy = get_write_retry_policy() if retry_policy is None else retry_policy
-    fd, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=TEMP_SUFFIX, dir=str(parent))
+    fd, temp_name = tempfile.mkstemp(prefix=TEMP_PREFIX, suffix=TEMP_SUFFIX, dir=str(parent))
     temp = Path(temp_name)
     try:
         with os.fdopen(fd, "w", encoding=encoding, errors=errors, newline=newline) as handle:
