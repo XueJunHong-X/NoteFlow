@@ -1,0 +1,48 @@
+COMMAND: main.py --rebuild-vault 4 scenarios
+STARTED: 2026-12-21T02:00:12+08:00
+=== 1. EMPTY DIR (expect 3) ===
+02:00:12 [WARNING] src.organizer: 未找到可重建的笔记：/tmp/noteflow-stage5-rebuild/notes-empty 下没有 Markdown 文件，请先导入并生成笔记
+02:00:12 [ERROR] noteflow: 未找到可重建的笔记：/tmp/noteflow-stage5-rebuild/notes-empty 中没有 Markdown 文件。请先导入并生成笔记，再执行 --rebuild-vault。
+EMPTY_EXIT=3
+=== 2. MISSING DIR (expect 2) ===
+02:00:13 [ERROR] noteflow: 待重建目录不存在: /tmp/noteflow-stage5-rebuild/does-not-exist
+MISSING_EXIT=2
+=== 3. NORMAL 2 NOTES (expect 0) ===
+02:00:13 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-rebuild/vault-two/高等数学/a.md（课程: 高等数学，学科标签: 数学）
+02:00:13 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-rebuild/vault-two/高等数学/高等数学 索引.md（1 篇）
+02:00:13 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-rebuild/vault-two/课程总览.md（1 门课程）
+02:00:13 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-rebuild/vault-two/高等数学/b.md（课程: 高等数学，学科标签: 数学）
+02:00:13 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-rebuild/vault-two/高等数学/高等数学 索引.md（2 篇）
+02:00:13 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-rebuild/vault-two/课程总览.md（1 门课程）
+02:00:13 [INFO] src.organizer: 离线重建完成：2/2 篇成功（失败 0 篇，明细见 /tmp/noteflow-stage5-rebuild/out-two/failures.jsonl）
+02:00:13 [INFO] noteflow: 重建完成：2/2 篇笔记已归档到 /tmp/noteflow-stage5-rebuild/vault-two
+NORMAL_EXIT=0
+/tmp/noteflow-stage5-rebuild/vault-two/高等数学/高等数学 索引.md
+/tmp/noteflow-stage5-rebuild/vault-two/高等数学/a.md
+/tmp/noteflow-stage5-rebuild/vault-two/高等数学/b.md
+/tmp/noteflow-stage5-rebuild/vault-two/课程总览.md
+=== 4. ALL FAILED via blocking file at course dir (expect 1) ===
+02:00:14 [ERROR] src.organizer: 重建失败 a.md: [Errno 17] File exists: '/tmp/noteflow-stage5-rebuild/vault-all/高等数学'
+02:00:14 [ERROR] src.organizer: 重建失败 b.md: [Errno 17] File exists: '/tmp/noteflow-stage5-rebuild/vault-all/高等数学'
+02:00:14 [ERROR] src.organizer: 离线重建全部失败：0/2 篇成功（失败 2 篇，明细见 /tmp/noteflow-stage5-rebuild/out-all/failures.jsonl）
+02:00:14 [ERROR] noteflow: 重建全部失败：0/2 篇成功（失败 2 篇）。请查看失败明细：/tmp/noteflow-stage5-rebuild/out-all/failures.jsonl
+ALL_FAILED_EXIT=1
+=== FAILURES LOG ===
+{"time": "2026-12-21T02:00:14", "source": "/tmp/noteflow-stage5-rebuild/notes-all/a.md", "page": null, "stage": "rebuild_vault", "error": "FileExistsError: [Errno 17] File exists: '/tmp/noteflow-stage5-rebuild/vault-all/高等数学'"}
+{"time": "2026-12-21T02:00:14", "source": "/tmp/noteflow-stage5-rebuild/notes-all/b.md", "page": null, "stage": "rebuild_vault", "error": "FileExistsError: [Errno 17] File exists: '/tmp/noteflow-stage5-rebuild/vault-all/高等数学'"}
+=== TARGETED PYTEST ===
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-9.1.1, pluggy-1.6.0 -- /tmp/noteflow-venv/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace/NoteFlow-f05tdx6w
+collecting ... collected 5 items
+
+tests/test_v03_p0.py::RebuildVaultTests::test_all_failures_are_identifiable_and_cli_returns_one PASSED [ 20%]
+tests/test_v03_p0.py::RebuildVaultTests::test_empty_directory_is_distinct_and_nonzero PASSED [ 40%]
+tests/test_v03_p0.py::RebuildVaultTests::test_missing_directory_still_returns_two PASSED [ 60%]
+tests/test_v03_p0.py::RebuildVaultTests::test_one_failure_does_not_block_other_note PASSED [ 80%]
+tests/test_v03_p0.py::RebuildVaultTests::test_two_markdown_notes_report_two_of_two PASSED [100%]
+
+============================== 5 passed in 0.51s ===============================
+PYTEST_EXIT=0
+FINISHED: 2026-12-21T02:00:15+08:00

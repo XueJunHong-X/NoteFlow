@@ -1,0 +1,9 @@
+COMMAND: /tmp/noteflow-venv/bin/python -m pytest -q
+PYTHON=Python 3.13.5
+PLATFORM=Linux-6.18.5-x86_64-with-glibc2.41
+STARTED: 2026-12-21T02:02:00+08:00
+....s.s................................................................. [ 58%]
+...................................................                      [100%]
+121 passed, 2 skipped in 2.30s
+EXIT=0
+FINISHED: 2026-12-21T02:02:03+08:00

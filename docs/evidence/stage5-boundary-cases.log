@@ -1,0 +1,77 @@
+COMMAND: duplicate delivery + --max-pages truncation + long filename/long title/long course index tests
+STARTED: 2026-12-21T02:00:00+08:00
+=== CLI: duplicate content in same inbox + max-pages=2 on 3-page PDF ===
+02:00:00 [INFO] noteflow: 开始处理: duplicate_same_content.png 第 1 页
+02:00:01 [INFO] src.preprocessor: 倾斜矫正 3.10° (duplicate_same_content.png)
+02:00:01 [INFO] src.preprocessor: 预处理完成: duplicate_same_content.png -> /tmp/noteflow-stage5-boundary/out/preprocessed/duplicate_same_content/duplicate_same_content.jpg
+02:00:01 [INFO] src.recognizer: 使用 mock 识别结果: duplicate_same_content.jpg
+02:00:01 [INFO] src.linker: vault 笔记数 1 少于冷启动阈值 3，本次不生成跨笔记链接
+02:00:01 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-boundary/vault/duplicate_same_content/duplicate_same_content（离线示例）.md（课程: duplicate_same_content，学科标签: 未分类）
+02:00:01 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-boundary/vault/duplicate_same_content/duplicate_same_content 索引.md（1 篇）
+02:00:01 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-boundary/vault/课程总览.md（1 门课程）
+02:00:01 [INFO] noteflow: 处理完成: duplicate_same_content.png 第 1 页 -> /tmp/noteflow-stage5-boundary/vault/duplicate_same_content/duplicate_same_content（离线示例）.md
+02:00:01 [INFO] noteflow: 已处理完成且内容未变（sha256 一致），跳过: first.png
+02:00:01 [INFO] noteflow: --max-pages=2：本次只处理 three_pages.pdf 的前 2/3 页
+02:00:01 [INFO] noteflow: 开始处理: three_pages.pdf 第 1 页
+02:00:01 [INFO] src.recognizer: 使用 mock 识别结果: three_pages.txt
+02:00:01 [INFO] noteflow: 开始处理: three_pages.pdf 第 2 页
+02:00:01 [INFO] src.recognizer: 使用 mock 识别结果: three_pages.txt
+02:00:01 [INFO] src.linker: vault 笔记数 2 少于冷启动阈值 3，本次不生成跨笔记链接
+02:00:01 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p001.md（课程: three_pages，学科标签: 未分类）
+02:00:01 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages 索引.md（1 篇）
+02:00:01 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-boundary/vault/课程总览.md（2 门课程）
+02:00:01 [INFO] noteflow: 处理完成: three_pages.pdf 第 1 页 -> /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p001.md
+02:00:01 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p002.md（课程: three_pages，学科标签: 未分类）
+02:00:01 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages 索引.md（2 篇）
+02:00:01 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-boundary/vault/课程总览.md（2 门课程）
+02:00:01 [INFO] src.organizer: 双链全量刷新完成：3/3 篇有变化
+02:00:01 [INFO] noteflow: 处理完成: three_pages.pdf 第 2 页 -> /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p002.md
+02:00:01 [INFO] noteflow: three_pages.pdf 共 3 页：成功 2，失败 0
+02:00:01 [INFO] noteflow: 本次共处理 2 个文件，失败 0 个，跳过 1 个
+CLI_EXIT=0
+=== VAULT NOTES ===
+/tmp/noteflow-stage5-boundary/vault/课程总览.md
+/tmp/noteflow-stage5-boundary/vault/duplicate_same_content/duplicate_same_content（离线示例）.md
+/tmp/noteflow-stage5-boundary/vault/duplicate_same_content/duplicate_same_content 索引.md
+/tmp/noteflow-stage5-boundary/vault/three_pages/three_pages 索引.md
+/tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p001.md
+/tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p002.md
+=== MANIFESTS ===
+duplicate_same_content.png done total= 1 ok= 1 failed= 0
+three_pages.pdf partial total= 3 ok= 2 failed= 0
+=== SECOND RUN (dedupe) ===
+02:00:01 [INFO] noteflow: 已处理完成且内容未变（sha256 一致），跳过: duplicate_same_content.png
+02:00:01 [INFO] noteflow: 已处理完成且内容未变（sha256 一致），跳过: first.png
+02:00:01 [INFO] noteflow: --max-pages=2：本次只处理 three_pages.pdf 的前 2/3 页
+02:00:01 [INFO] noteflow: 开始处理: three_pages.pdf 第 1 页
+02:00:01 [INFO] noteflow: 开始处理: three_pages.pdf 第 2 页
+02:00:01 [INFO] src.recognizer: 使用 mock 识别结果: three_pages.txt
+02:00:01 [INFO] src.recognizer: 使用 mock 识别结果: three_pages.txt
+02:00:01 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p001.md（课程: three_pages，学科标签: 未分类）
+02:00:01 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages 索引.md（2 篇）
+02:00:01 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-boundary/vault/课程总览.md（2 门课程）
+02:00:01 [INFO] noteflow: 处理完成: three_pages.pdf 第 1 页 -> /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p001.md
+02:00:01 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p002.md（课程: three_pages，学科标签: 未分类）
+02:00:01 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages 索引.md（2 篇）
+02:00:01 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-boundary/vault/课程总览.md（2 门课程）
+02:00:01 [INFO] noteflow: 处理完成: three_pages.pdf 第 2 页 -> /tmp/noteflow-stage5-boundary/vault/three_pages/three_pages-p002.md
+02:00:01 [INFO] noteflow: three_pages.pdf 共 3 页：成功 2，失败 0
+02:00:01 [INFO] noteflow: 本次共处理 1 个文件，失败 0 个，跳过 2 个
+SECOND_EXIT=0
+=== TARGETED EXISTING BOUNDARY TESTS ===
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-9.1.1, pluggy-1.6.0 -- /tmp/noteflow-venv/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace/NoteFlow-f05tdx6w
+collecting ... collected 6 items
+
+tests/test_v02_stage5.py::RunOnceDedupeTests::test_run_once_twice_dedupes_by_sha256 PASSED [ 16%]
+tests/test_v02_stage5.py::ArchiveEdgeCaseTests::test_long_document_name_truncated_and_unique PASSED [ 33%]
+tests/test_v02_stage6.py::CourseIndexPathTests::test_long_course_index_path_is_truncated PASSED [ 50%]
+tests/test_v02_stage6.py::CourseIndexPathTests::test_note_and_index_share_truncated_course_dir PASSED [ 66%]
+tests/test_v02_stage6.py::MaxPagesTests::test_max_pages_truncates_without_half_note PASSED [ 83%]
+tests/test_v02_stage6.py::RenameDedupeCliTests::test_run_once_skips_renamed_copy PASSED [100%]
+
+============================== 6 passed in 0.90s ===============================
+PYTEST_EXIT=0
+FINISHED: 2026-12-21T02:00:02+08:00

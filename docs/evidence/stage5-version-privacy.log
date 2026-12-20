@@ -1,0 +1,48 @@
+COMMAND: version consistency + sensitive file + tracked bundle + tags/Release checks
+STARTED: 2026-12-21T02:00:36+08:00
+=== VERSION ===
+0.3.0
+manifest.APP_VERSION=0.3.0
+=== VERSION REFERENCES IN README / BUILD / RELEASE EXAMPLES ===
+README.md:43:当前版本：**v0.3.0**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.3.0`）；
+README.md:44:README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` / `latest.json`，
+README.md:47:**当前版本 v0.3.0**
+README.md:51:| 版本源 | `VERSION` = `0.3.0` |
+README.md:52:| 附件 | `NoteFlow-v0.3.0-win64.zip`（尚未构建发布） |
+build.ps1:7:#   .\build.ps1 -Version 0.3.0 # 显式指定版本（必须与 VERSION 一致，否则直接报错）
+build.ps1:15:    # 产物版本号：留空时从仓库根 VERSION 读取（单一版本源），写进包内 VERSION.txt / latest.json
+scripts/release.ps1:4:#   .\scripts\release.ps1 -Zip .\dist\NoteFlow-v0.3.0-win64.zip
+scripts/release.ps1:7:#   1. 版本一致        zip 文件名、README 当前版本声明都 == 仓库根 VERSION
+scripts/release.ps1:32:# ---------------------------------------------------------------- 版本源
+scripts/release.ps1:51:# README 只声明当前版本，不再自己维护版本号；这里核对它与 VERSION 是否一致
+scripts/release.ps1:52:$declaredMatch = [regex]::Match($Readme, "当前版本：\*\*v([0-9]+\.[0-9]+\.[0-9]+)\*\*")
+scripts/release.ps1:54:Add-Result "版本" "README 当前版本与 VERSION 一致" ($declaredMatch.Success -and $declaredVersion -eq $Version) "README 声明 $declaredVersion，VERSION=$Version"
+=== CURRENT VERSION DECLARATION CHECK ===
+VERSION= 0.3.0 README_CURRENT= 0.3.0 MATCH= True
+build.ps1 example_contains_0.3.0= True reads_VERSION= True
+scripts/release.ps1 example_contains_0.3.0= True reads_VERSION= True
+=== WORKSPACE SENSITIVE FILE SCAN ===
+ABSENT .env
+ABSENT config.json
+ABSENT artifacts
+REAL_SAMPLE_DIR=0
+=== TRACKED BUNDLE / SENSITIVE FILES ===
+tracked_bundles=0
+NO_SENSITIVE_TRACKED
+=== MAIN / TAGS ===
+87b84c1a5cb99fc42bc89103524aa23f9ff90dff
+MAIN_AT_87b84c1=YES
+v0.1.0 fc4aa2a55fc3ef962699f347a6ac377e7dab915f
+v0.1.1 5fc9695aa3b4dd7e44e829b7d85924ec59b65533
+v0.1.2 99ac92461dc1581b52fab319d88116e1d3acfeff
+=== REMOTE TAGS (read-only ls-remote) ===
+fc4aa2a55fc3ef962699f347a6ac377e7dab915f	refs/tags/v0.1.0
+febaec549db0227930271ce15bc1a56ae37af313	refs/tags/v0.1.0^{}
+5fc9695aa3b4dd7e44e829b7d85924ec59b65533	refs/tags/v0.1.1
+f88dd9eb3000130bab97df73735301c00cb378cc	refs/tags/v0.1.1^{}
+99ac92461dc1581b52fab319d88116e1d3acfeff	refs/tags/v0.1.2
+87b84c1a5cb99fc42bc89103524aa23f9ff90dff	refs/tags/v0.1.2^{}
+LS_REMOTE_EXIT=0
+=== GITHUB RELEASES (read-only, if reachable) ===
+RELEASE_API_UNAVAILABLE 'str' object has no attribute 'get'
+FINISHED: 2026-12-21T02:00:38+08:00

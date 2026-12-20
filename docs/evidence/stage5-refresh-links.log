@@ -1,0 +1,26 @@
+COMMAND: main.py --refresh-links twice
+STARTED: 2026-12-21T01:59:50+08:00
+=== RUN 1 ===
+01:59:50 [INFO] src.organizer: 双链全量刷新完成：3/3 篇有变化
+01:59:50 [INFO] noteflow: 双链刷新完成：3 篇笔记有更新
+RUN1_EXIT=0
+15f149aa2aae107e2efacae4fc073f66a3cd14246cf61133b294ef38dd2d88c3  /tmp/noteflow-stage5-links/vault/高等数学/导数.md
+2ace6319f098bc85983ebd5416f3b8169b74f4f4cfe8f78b6f6da67655c4ef7e  /tmp/noteflow-stage5-links/vault/高等数学/矩阵.md
+3e0618ba1ba3433c6da7c53bbdb415b81b2d45d2db83dc7a612691afeb48e60f  /tmp/noteflow-stage5-links/vault/高等数学/极限.md
+=== RUN 2 ===
+01:59:51 [INFO] src.organizer: 双链全量刷新完成：0/3 篇有变化
+01:59:51 [INFO] noteflow: 双链刷新完成：0 篇笔记有更新
+RUN2_EXIT=0
+REFRESH_LINKS_IDEMPOTENT=PASS
+=== TARGETED PYTEST ===
+============================= test session starts ==============================
+platform linux -- Python 3.13.5, pytest-9.1.1, pluggy-1.6.0 -- /tmp/noteflow-venv/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace/NoteFlow-f05tdx6w
+collecting ... collected 1 item
+
+tests/test_v02_stage5.py::RefreshLinksTests::test_refresh_links_second_run_is_noop PASSED [100%]
+
+============================== 1 passed in 0.34s ===============================
+PYTEST_EXIT=0
+FINISHED: 2026-12-21T01:59:51+08:00
