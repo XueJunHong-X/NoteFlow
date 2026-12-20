@@ -126,6 +126,7 @@
 - **m2 · 跟踪树含 stray 附件**（评审项 6）。`.attachments/.../NoteFlow-改进交接-云端AgentTeam-2026-12-21.md` 被提交进 release/0.3.0，非真实笔记/密钥，属仓库卫生问题，后续阶段可从树中移除（不重写历史）。
 - **m3 · HTML 演示页未显式演示「空态」**（评审项 2）。空态由 GUI `EmptyState` 承担，演示页固定 2 篇未体现空收件箱/空笔记库场景；若要求演示页也覆盖四态，可加一个「空库」切换视图。
 - **m4 · 文档措辞微差**（评审项 4）。S4 页标题实为「不是把手写变成文字墙，变成结构」，`screenshot-list.md` S4 描述为「…而是变成结构」，一字之差，不影响真伪，后续可统一。
+  - 第 10 阶段（交付）核对补记：实际页面 `docs/materials/structured-vs-transcript.html` 第 139 行与 `S4-structured-vs-transcript.png` 渲染标题均为「不是把手写变成文字墙，而是变成结构」；`screenshot-list.md` 与 `storyboard.md` 的引文已与页面逐字一致，差异系本条引文漏一「而」字。材料无需改动，已按实际页面在此更正引文并留痕。
 
 ---
 

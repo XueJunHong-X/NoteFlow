@@ -20,6 +20,16 @@ NoteFlow 是一个 Windows 桌面小工具（Python + tkinter 界面，PyInstall
 
 ---
 
+## 评审 3 步验收（无需装 Python、无需 Key、断网可开）
+
+1. **打开离线交互演示**：用浏览器直接打开 [`docs/demo/index.html`](docs/demo/index.html)（单文件内联 CSS/JS，无外链、无 Key；演示数据来自本地离线运行 `python demo.py --mock --clean`，页面常驻「演示数据，来自本地离线运行」）。
+2. **走完 6 步**：导入示例 → 处理中 → 结构化 Markdown → 课程索引 → 双链 → 复习卡；再点一次「插入坏链」看系统拒绝并给出中文原因（端点不存在 / 大小写不匹配 / 路径越界 / 端点无意义），翻看 4 张失败态卡片（无 Key / 断网 / 扫描件模糊 / 超大文件）。
+3. **对照截图与脚本**：逐张核对 [`docs/materials/screenshot-list.md`](docs/materials/screenshot-list.md)（S1–S7，其中 S3/S4 为已交付实拍，S1/S2/S5/S6/S7 如实标注「待 Windows 实机补拍」）、3 分钟脚本 [`docs/materials/video-script-3min.md`](docs/materials/video-script-3min.md)（178 秒）、分镜 [`docs/materials/storyboard.md`](docs/materials/storyboard.md)、结构化对比页 [`docs/materials/structured-vs-transcript.html`](docs/materials/structured-vs-transcript.html) 与产物校准 [`docs/materials/before-after-calibration.md`](docs/materials/before-after-calibration.md)。
+
+> 交付报告：[`docs/交付/NoteFlow-v0.3.0-参赛交付报告.md`](docs/交付/NoteFlow-v0.3.0-参赛交付报告.md)；项目说明：[`docs/项目说明.md`](docs/项目说明.md)；提交核对总表：[`docs/提交清单/submission-checklist.md`](docs/提交清单/submission-checklist.md)；体验评审：[`docs/review/experience-review.md`](docs/review/experience-review.md)。
+
+---
+
 ## 一、它解决什么问题
 
 用 iPad、纸笔或拍照记的笔记，天然有三个硬伤：
@@ -32,6 +42,7 @@ NoteFlow 是一个 Windows 桌面小工具（Python + tkinter 界面，PyInstall
 NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直接放进知识库的笔记**：
 识别时同时还原标题层级、荧光笔重点、箭头语义，输出即 Obsidian 可用的 Markdown。
 
+先看 6 步离线交互演示：[`docs/demo/index.html`](docs/demo/index.html)（浏览器直接打开，单文件、无外链、无 Key）；
 前后效果对比见 [`docs/before-after.html`](docs/before-after.html)（浏览器直接打开，纯静态单文件）。
 
 ---
@@ -49,8 +60,13 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 | 项 | 值 |
 |---|---|
 | 版本源 | `VERSION` = `0.3.0` |
-| 附件 | `NoteFlow-v0.3.0-win64.zip`（尚未构建发布） |
-| 大小 / SHA-256 | 尚未构建发布，待打包含成后回填；`scripts/release.ps1` 第 2 项会强制核对 |
+| Windows 安装包 | `NoteFlow-v0.3.0-win64.zip`（尚未构建发布）；体积与 SHA-256 **待 Windows 打包后填入**，`scripts/release.ps1` 第 2 项会强制核对 |
+| 离线交互演示包 | `NoteFlow-v0.3.0-demo.zip`（67,337 字节，仅含单文件 `index.html`）SHA-256 `ec23a2d14d0a890387c80cfd45cb8b1ec6fcb3ca6bf559c6210a71ef8be73b56` |
+| 交互演示页（仓库内） | [`docs/demo/index.html`](docs/demo/index.html)（139,460 字节，单文件内联 CSS/JS）SHA-256 `74f926efbd06a77f9d8a58f78696dbf47bf23428742e999f4861fe113c13cb44` |
+| 对比页（仓库内） | [`docs/materials/structured-vs-transcript.html`](docs/materials/structured-vs-transcript.html) SHA-256 `751dfedcbad7c35402c09b2e99afd00e996e2dbef49152db5cde85515fb271a3` |
+| 交付 bundle | `release-0.3.0-delivery.bundle`（含完整 `main` 与 `release/0.3.0`）；SHA-256 记录在交付回执与 `deliverables/SHA256SUMS.txt`（bundle 无法内嵌自身哈希） |
+
+> 阶段 7 评审时的演示页基线 SHA-256 为 `0b9081fccc6ed8423f5a1aa703e8e7edc817fb2dc736009c5c1fc811d48f6ae3`；第 10 阶段按评审 m1 仅调整两处颜色令牌（`--muted #8A8172→#6E685B`、`--accent #2E6AFB→#1F55E0`，按钮 hover 同步改为 `#1846BD`），结构、文案与交互未变，`docs/demo/verify_demo_page.py` 复跑仍 **42/42 PASS**。完整证据与 SHA 清单见 [`docs/交付/NoteFlow-v0.3.0-参赛交付报告.md`](docs/交付/NoteFlow-v0.3.0-参赛交付报告.md)。
 
 **历史版本（已发布，仅作回溯）**
 
@@ -77,6 +93,14 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 > 注意：如果已配置 Key 但把模式开关拨到「离线示例」再处理**自己的文件**，当前实现仍会把
 > 示例识别结果写进你配置的 vault，完成横幅与「本次任务」会标明「（离线示例，非真实识别）」。
 > 彻底禁止离线模式写真实 vault 尚未实现，列入交付报告的「待用户确认」。
+
+### 交付包结构
+
+| 交付物 | 包内结构 | 说明 |
+|---|---|---|
+| 交互演示包 `NoteFlow-v0.3.0-demo.zip` | `index.html`（仅此一个文件，67,337 字节） | 解压后双击 `index.html` 即可；单文件内联 CSS/JS，无外链、无 Key、断网可开 |
+| Windows 安装包 `NoteFlow-v0.3.0-win64.zip`（待 Windows 打包） | `NoteFlow/NoteFlow.exe` + `NoteFlow/_internal/`（运行库、`docs/byok-guide.html` 等）+ `NoteFlow/VERSION.txt` | **必须整个 `NoteFlow` 文件夹一起拷**，不能只拷 exe；体积与 SHA-256 待 Windows 打包后填入 |
+| 源码交付（本仓库 `release/0.3.0`） | 见 [§十 目录结构](#十目录结构) 与 [`docs/`](docs/) | 含离线演示页、截图清单/视频脚本/对比页、证据日志、交付报告与提交清单 |
 
 ### 用真实识别（需要你自己的 API Key）
 
@@ -119,7 +143,7 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 - 首次启动会慢一些（1–3 秒，杀软在扫描新文件），后续正常；
 - exe 未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选择「更多信息 → 仍要运行」；
 - 极少数机器缺少 VC++ 运行库时会提示缺少 `VCRUNTIME140.dll`，装一次
-  [Microsoft Visual C++ 2015-2022 Redistributable (x64)] 即可；
+  Microsoft Visual C++ 2015-2022 Redistributable (x64) 即可；
 - 真实识别需要能访问模型接口的网络；离线示例完全不需要网络。
 
 ### v0.3.0 P0 修复
@@ -223,7 +247,8 @@ python demo.py --max-pages 3                     # 每个文档只跑前 3 页�
 
 体积大是「把图像、PDF、GUI 运行时全塞进一个目录」的必然代价。下表的整目录体积与压缩包体积来自历史版本实测：
 v0.1.2 压缩包 81.1 MiB（85,019,642 字节），v0.1.1 压缩包 81.0 MiB（84,926,042 字节）；
-v0.3.0 尚未构建，体积与 SHA-256 待打包后回填。
+v0.3.0 尚未构建，体积与 SHA-256 待 Windows 打包后填入。离线交互演示包 `NoteFlow-v0.3.0-demo.zip` 仅 67,337 字节，
+因为它只含单文件文本 HTML，不包含 OpenCV/PyMuPDF/numpy/Tk 等桌面运行时。
 
 ---
 
@@ -432,8 +457,15 @@ flowchart TD
 ├── build.ps1                # 一键打包（onedir + windowed）
 ├── config.py                # 配置、课程-学科映射、别名与停用词
 ├── requirements.txt
-├── docs/                    # 项目说明与前后对比页
+├── docs/                    # 项目说明、演示、材料与证据
+│   ├── demo/index.html      # 单文件离线交互演示（评审 3 步验收入口）
+│   ├── materials/           # 截图清单、视频脚本、分镜、对比页、S3/S4 实拍
+│   ├── evidence/            # P0/P1、测试、联调日志与报告
+│   ├── review/experience-review.md  # 第 7 阶段体验/材料评审
+│   ├── 提交清单/submission-checklist.md
+│   ├── 交付/NoteFlow-v0.3.0-参赛交付报告.md
 │   ├── before-after.html
+│   ├── byok-guide.html
 │   └── 项目说明.md
 ├── src/
 │   ├── appconfig.py         # 桌面配置（%APPDATA%\NoteFlow\config.json）
