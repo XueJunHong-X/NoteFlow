@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows · Python 3.12
+            os: windows-latest
+            python-version: "3.12"
+            gui: windows
+          - name: Ubuntu · Python 3.12
+            os: ubuntu-latest
+            python-version: "3.12"
+            gui: xvfb
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+
+      - name: Run pytest
+        run: python -m pytest -q
+
+      - name: Run offline demo smoke test
+        run: python demo.py --mock --clean --out "${{ runner.temp }}/noteflow-demo"
+
+      - name: GUI logic selftest
+        run: python gui.py --selftest
+
+      - name: GUI window smoke test (Windows)
+        if: matrix.gui == 'windows'
+        env:
+          NOTEFLOW_WORKSPACE: ${{ runner.temp }}/noteflow-workspace
+        run: >-
+          python -c "import tkinter as tk; from src.appconfig import AppConfig;
+          from src.ui.app import NoteFlowApp; root=tk.Tk(); app=NoteFlowApp(root,
+          AppConfig.load()); root.update_idletasks(); root.update();
+          print('GUI_WINDOW_SMOKE=PASS'); root.destroy()"
+
+      - name: Install Xvfb (Ubuntu)
+        if: matrix.gui == 'xvfb'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+
+      - name: GUI window smoke test (Xvfb)
+        if: matrix.gui == 'xvfb'
+        env:
+          NOTEFLOW_WORKSPACE: ${{ runner.temp }}/noteflow-workspace
+        run: >-
+          xvfb-run -a python -c "import tkinter as tk; from src.appconfig import AppConfig;
+          from src.ui.app import NoteFlowApp; root=tk.Tk(); app=NoteFlowApp(root,
+          AppConfig.load()); root.update_idletasks(); root.update();
+          print('GUI_WINDOW_SMOKE=PASS'); root.destroy()"

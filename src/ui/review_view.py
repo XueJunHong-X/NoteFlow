@@ -34,13 +34,13 @@ HEAT_COLORS = {
 }
 
 
-def _fmt_confidence(value) -> str:
-    if value is None:
-        return "—"
-    try:
-        return f"{float(value) * 100:.1f}%"
-    except (TypeError, ValueError):
-        return "—"
+def _fmt_confidence(value, status: str = "") -> str:
+    if value is not None:
+        try:
+            return f"{float(value) * 100:.1f}%"
+        except (TypeError, ValueError):
+            pass
+    return "不支持" if status == "unsupported" else "暂无数据"
 
 
 def _source_name(source) -> str:
@@ -195,7 +195,11 @@ class ReviewView(tk.Frame):
         cards = [
             ("笔记数", str(kpi.get("notes", 0)), "本月归档的笔记"),
             ("页面数", str(kpi.get("pages", 0)), "本月处理的页面总数"),
-            ("平均置信度", _fmt_confidence(kpi.get("avg_confidence")), "页面识别置信度的平均值"),
+            (
+                "平均置信度",
+                _fmt_confidence(kpi.get("avg_confidence"), kpi.get("confidence_status")),
+                "仅统计历史真实数值；当前版本不提供置信度",
+            ),
             ("处理天数", f"{kpi.get('processing_days', 0)} 天", f"复习 {kpi.get('review_days', 0)} 天"),
         ]
         for index, (label, value, hint) in enumerate(cards):

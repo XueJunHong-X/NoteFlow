@@ -46,6 +46,60 @@ class AtomicWriteTests(unittest.TestCase):
         self.assertEqual(target.read_text(encoding="utf-8"), "旧内容")
         self.assertEqual(self._temp_files(), [])
 
+    def test_permission_error_retries_then_succeeds(self) -> None:
+        """模拟 Windows 占用：前 5 次替换失败，第 6 次成功。"""
+        target = self.root / "note.md"
+        target.write_text("旧内容", encoding="utf-8")
+        real_replace = storage.os.replace
+        calls = 0
+
+        def flaky_replace(src, dst):
+            nonlocal calls
+            calls += 1
+            if calls <= 5:
+                raise PermissionError(13, "另一个程序正在使用此文件")
+            return real_replace(src, dst)
+
+        policy = storage.WriteRetryPolicy(retries=5, base_delay=0.05, max_delay=0.4, jitter=False)
+        with mock.patch("src.storage.os.replace", side_effect=flaky_replace):
+            with mock.patch("src.storage.time.sleep") as sleep:
+                storage.atomic_write_text(target, "新内容", retry_policy=policy)
+
+        self.assertEqual(calls, 6)
+        self.assertEqual(sleep.call_count, 5)
+        self.assertEqual(target.read_text(encoding="utf-8"), "新内容")
+        self.assertEqual(self._temp_files(), [])
+
+    def test_persistent_permission_error_is_readable_and_keeps_original(self) -> None:
+        """持续占用：有限重试后抛中文错误，原文件与临时文件状态明确。"""
+        target = self.root / "note.md"
+        target.write_text("旧内容", encoding="utf-8")
+        policy = storage.WriteRetryPolicy(retries=2, base_delay=0, max_delay=0, jitter=False)
+
+        with mock.patch(
+            "src.storage.os.replace",
+            side_effect=PermissionError(13, "另一个程序正在使用此文件"),
+        ) as replace:
+            with self.assertRaises(PermissionError) as caught:
+                storage.atomic_write_text(target, "新内容", retry_policy=policy)
+
+        self.assertEqual(replace.call_count, 3)
+        self.assertIn("关闭占用该文件的程序", str(caught.exception))
+        self.assertIn("原文件未被替换", str(caught.exception))
+        self.assertEqual(target.read_text(encoding="utf-8"), "旧内容")
+        self.assertEqual(self._temp_files(), [])
+
+    def test_non_permission_replace_error_is_not_retried(self) -> None:
+        """只有 PermissionError 走退避；其他 OSError 保持原异常语义。"""
+        target = self.root / "note.md"
+        target.write_text("旧内容", encoding="utf-8")
+        policy = storage.WriteRetryPolicy(retries=5, base_delay=0, max_delay=0)
+        with mock.patch("src.storage.os.replace", side_effect=OSError("磁盘错误")) as replace:
+            with self.assertRaises(OSError):
+                storage.atomic_write_text(target, "新内容", retry_policy=policy)
+        self.assertEqual(replace.call_count, 1)
+        self.assertEqual(target.read_text(encoding="utf-8"), "旧内容")
+
     def test_fsync_failure_keeps_original_and_cleans_temp(self) -> None:
         """模拟写到一半磁盘出错（断电等价路径）：不得截断原文件。"""
         target = self.root / "note.md"

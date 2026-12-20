@@ -13,6 +13,8 @@ config.json
 inbox/
 output/
 vault/
+*.log
+!docs/evidence/*.log
 
 # 用户真实笔记样本：仅本机使用，不提交
 tests/sample_images/real/
@@ -34,6 +36,8 @@ package_report.json
 build/
 dist/
 *.spec
+artifacts/
+*.bundle
 
 # 本地核查脚本
 .tmp_redline.py

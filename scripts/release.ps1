@@ -1,7 +1,7 @@
 # NoteFlow 发布前校验（Windows PowerShell 5+）
 #
 # 用法：
-#   .\scripts\release.ps1 -Zip .\dist\NoteFlow-v0.2.0-win64.zip
+#   .\scripts\release.ps1 -Zip .\dist\NoteFlow-v0.3.0-win64.zip
 #
 # 六项校验（任一不通过即以非零退出码结束）：
 #   1. 版本一致        zip 文件名、README 当前版本声明都 == 仓库根 VERSION

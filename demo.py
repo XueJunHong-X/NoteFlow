@@ -10,7 +10,7 @@
 3. 处理 tests/sample_images/ 里的合成样例图（也可以 --input 换成自己的目录）；
 4. 输出结构化 Markdown、课程索引、课程总览、Mermaid 思维导图、跨笔记双链；
 5. 为每个来源文件写 output/manifests/<source_id>.json（schema 2：pages / confidence /
-   model / app_version）。离线示例的 confidence 是固定占位值，不是真实识别置信度。
+   model / app_version）。当前识别契约不返回置信度，confidence 明确记为 unsupported。
 
 模式说明：
 - 在线模式：调用多模态模型真实识别（需要 NOTEFLOW_API_KEY）。
@@ -51,9 +51,7 @@ REQUIRED_IMPORTS = (
 
 BAR = "=" * 68
 
-# 离线示例没有调用模型，不存在真实置信度。为了让清单 pages[].confidence 非空，
-# 这里写一个固定占位值；它不代表识别质量，文档与报告都会标注为 mock 值。
-MOCK_CONFIDENCE = 0.5
+# 离线示例没有调用模型；当前真实识别契约同样不返回置信度。
 MOCK_MODEL = "offline-sample"
 
 
@@ -222,8 +220,8 @@ def _process_file(source: Path, settings: Any, mode: str, max_pages: int) -> tup
                 contracts.PageRecord(
                     index=page.index,
                     note=str(output),
-                    # 离线示例没有真实置信度，写固定占位值并靠 recognition_mode=mock 区分
-                    confidence=MOCK_CONFIDENCE if mode == "mock" else None,
+                    # 模型未返回置信度：真实与离线都明确标为不支持，不填占位数值
+                    confidence=contracts.CONFIDENCE_UNSUPPORTED,
                     model=page_model,
                 )
             )
@@ -309,9 +307,10 @@ def main() -> int:
     _check_dependencies()
 
     from config import Settings, setup_logging
-    from src import onedrive
+    from src import onedrive, storage
 
     settings = Settings.from_env()
+    storage.configure_write_retries_from_settings(settings)
     settings.output_dir = args.out.expanduser().resolve()
     settings.log_level = "WARNING"  # 演示只用中文舞台提示，底层日志降噪
     if args.no_links:
@@ -385,7 +384,7 @@ def main() -> int:
         print(f"  {index}. {step}")
     if mode == "mock":
         print("\n注意：这是离线示例模式，不是真实识别；")
-        print(f"      清单里的 confidence 是固定占位值 {MOCK_CONFIDENCE}（模型未参与，不代表识别质量），")
+        print("      当前版本不提供识别置信度，清单 confidence=unsupported，没有用占位数值冒充。")
         print("      model 字段记为 offline-sample，可据 recognition_mode=mock 区分。")
         print("      样例是合成英文笔记，课程名推断不出时归档到「未分类」属预期；")
         print("      换成按课程命名的中文笔记（如「高等数学.pdf」）会自动分课程目录。")

@@ -115,6 +115,8 @@ def friendly_error(exc: BaseException | None) -> str:
         return "账户余额不足或已欠费（402）：请到服务商控制台充值后再试"
 
     if isinstance(exc, PermissionError) or "permission" in lowered or "access is denied" in lowered:
+        if "关闭占用该文件的程序" in text:
+            return "文件被其他程序占用，重试后仍未写入；请关闭 Obsidian/编辑器/杀毒软件后重试（原文件未被替换）"
         return "没有写入权限，请换一个可写的目录"
     if isinstance(exc, FileNotFoundError):
         return "文件不存在或已被移动"
@@ -710,6 +712,7 @@ class Controller:
         )
 
     def _prepare(self, settings, clean_dir: Path | None = None) -> bool:
+        storage.configure_write_retries_from_settings(settings)
         try:
             if clean_dir is not None and clean_dir.exists():
                 shutil.rmtree(clean_dir, ignore_errors=True)

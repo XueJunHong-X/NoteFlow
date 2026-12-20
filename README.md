@@ -40,16 +40,16 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 
 去 **[Releases](../../releases)** 下载 `NoteFlow-<版本>-win64.zip`。
 
-当前版本：**v0.2.0**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.2.0`）；
+当前版本：**v0.3.0**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.3.0`）；
 README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` / `latest.json`，
 `scripts/release.ps1` 读取它校验 zip 名、包内文件与 README 声明，四处不再各自维护版本号。
 
-**当前版本 v0.2.0**
+**当前版本 v0.3.0**
 
 | 项 | 值 |
 |---|---|
-| 版本源 | `VERSION` = `0.2.0` |
-| 附件 | `NoteFlow-v0.2.0-win64.zip` |
+| 版本源 | `VERSION` = `0.3.0` |
+| 附件 | `NoteFlow-v0.3.0-win64.zip`（尚未构建发布） |
 | 大小 / SHA-256 | 尚未构建发布，待打包含成后回填；`scripts/release.ps1` 第 2 项会强制核对 |
 
 **历史版本（已发布，仅作回溯）**
@@ -121,6 +121,13 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 - 极少数机器缺少 VC++ 运行库时会提示缺少 `VCRUNTIME140.dll`，装一次
   [Microsoft Visual C++ 2015-2022 Redistributable (x64)] 即可；
 - 真实识别需要能访问模型接口的网络；离线示例完全不需要网络。
+
+### v0.3.0 P0 修复
+
+- Windows 原子替换遇到文件占用时进行有限指数退避重试；耗尽后保留原文件并提示关闭占用程序；
+- 新清单的 `pages[].confidence` 明确为 `unsupported`，mock 不再写固定 `0.5` 占位置信度；
+- `--rebuild-vault` 区分空输入（退出码 3）、全部失败（1）和部分成功（0，附真实成功/总数）；
+- 新增 Windows + Ubuntu CI、移除个人工作区/清理保护路径硬编码，并忽略 `artifacts/*.bundle`。
 
 ### v0.2.0 相对 v0.1.2 改了什么
 
@@ -216,7 +223,7 @@ python demo.py --max-pages 3                     # 每个文档只跑前 3 页�
 
 体积大是「把图像、PDF、GUI 运行时全塞进一个目录」的必然代价。下表的整目录体积与压缩包体积来自历史版本实测：
 v0.1.2 压缩包 81.1 MiB（85,019,642 字节），v0.1.1 压缩包 81.0 MiB（84,926,042 字节）；
-v0.2.0 尚未构建，体积与 SHA-256 待打包后回填。
+v0.3.0 尚未构建，体积与 SHA-256 待打包后回填。
 
 ---
 
@@ -361,6 +368,11 @@ flowchart TD
 | `NOTEFLOW_OUTPUT_DIR` | `./output` | 输出目录 |
 | `NOTEFLOW_TIMEOUT` | `60` | 单次请求超时（秒） |
 | `NOTEFLOW_MAX_RETRIES` | `2` | 限流 / 5xx 重试次数（指数退避） |
+| `NOTEFLOW_WRITE_RETRIES` | `5` | 原子替换遇 `PermissionError` 后的额外重试次数 |
+| `NOTEFLOW_WRITE_RETRY_BASE_DELAY` | `0.05` | 替换重试基础退避秒数（指数增长，上限 0.4 秒） |
+| `NOTEFLOW_WRITE_RETRY_MAX_DELAY` | `0.4` | 替换重试最大退避秒数 |
+| `NOTEFLOW_WRITE_RETRY_JITTER` | `on` | 替换重试退避是否加入随机抖动 |
+| `NOTEFLOW_CLEANUP_PROTECTED_ROOTS` | 空 | 额外清理保护目录，多个路径用 `;`（Windows）或 `:`（Linux）分隔；vault/output 始终保护 |
 | `NOTEFLOW_CONCURRENCY` | `2` | 识别并发数（1/2/4），限流时自动降级 |
 | `NOTEFLOW_MAX_IMAGE_SIDE` | `1800` | 送模型前图片最长边 |
 | `NOTEFLOW_JPEG_QUALITY` | `90` | 预处理输出的 JPEG 质量 |

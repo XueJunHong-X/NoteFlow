@@ -1,0 +1,8 @@
+....s.s................................................................. [ 66%]
+....................................                                     [100%]
+106 passed, 2 skipped in 1.96s
+
+PYTHON=Python 3.13.5
+PLATFORM=Linux-6.18.5-x86_64-with-glibc2.41
+COMMAND=.venv/bin/python -m pytest -q
+EXIT=0

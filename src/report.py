@@ -26,6 +26,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
+from src import contracts
 from src.organizer import _io_path, _logical_path, _scan_root, split_frontmatter
 
 logger = logging.getLogger(__name__)
@@ -248,10 +249,13 @@ def _load_manifests(manifest_dir: Path | None) -> list[dict[str, Any]]:
 
 
 def _manifest_confidence(manifests: list[dict[str, Any]]) -> dict[str, float]:
-    """把 pages[].confidence 映射到笔记路径；同名笔记有冲突时宁可不映射。"""
+    """把历史真实数值置信度映射到笔记路径；mock 占位值不参与质量统计。"""
     exact: dict[str, float] = {}
     by_name: dict[str, list[float]] = {}
     for manifest in manifests:
+        if str(manifest.get("recognition_mode") or "").lower() == "mock":
+            # v0.2 的 demo 曾统一写 0.5 占位；不能把它当成真实识别置信度。
+            continue
         for page in manifest.get("pages") or []:
             if not isinstance(page, dict):
                 continue
@@ -396,6 +400,7 @@ def build_monthly(
     course_counts: dict[str, int] = {}
     tag_counts: dict[str, int] = {}
     confidences: list[float] = []
+    confidence_unsupported = False
     review_days: set[date] = set()
     all_month_counts: dict[str, int] = {}
 
@@ -425,6 +430,12 @@ def build_monthly(
         stamp = _manifest_date(manifest)
         if stamp and stamp.year == year and stamp.month == month_number:
             processing_days.add(stamp.date())
+            confidence_unsupported = confidence_unsupported or any(
+                isinstance(page, dict)
+                and str(page.get("confidence") or "").strip().lower()
+                == contracts.CONFIDENCE_UNSUPPORTED
+                for page in (manifest.get("pages") or [])
+            )
 
     page_count = _manifest_page_count(manifests, year, month_number)
     if page_count <= 0:
@@ -486,6 +497,10 @@ def build_monthly(
             "notes": note_total,
             "pages": page_count,
             "avg_confidence": round(sum(confidences) / len(confidences), 4) if confidences else None,
+            # unsupported=当前契约明确不支持；no_data=没有可统计的历史数值。
+            "confidence_status": (
+                "available" if confidences else "unsupported" if confidence_unsupported else "no_data"
+            ),
             "processing_days": len(processing_days),
             "review_days": len(review_days),
         },
@@ -532,8 +547,12 @@ def _heat_level(count: int, maximum: int) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _fmt_confidence(value: float | None) -> str:
-    return "—" if value is None else f"{value * 100:.1f}%"
+def _fmt_confidence(value: float | None, status: str = "") -> str:
+    if value is not None:
+        return f"{value * 100:.1f}%"
+    if status == contracts.CONFIDENCE_UNSUPPORTED:
+        return "不支持"
+    return "暂无数据"
 
 
 def render_markdown(report: dict[str, Any]) -> str:
@@ -551,7 +570,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         "| --- | --- |",
         f"| 笔记数 | {kpi.get('notes', 0)} |",
         f"| 页面数 | {kpi.get('pages', 0)} |",
-        f"| 平均置信度 | {_fmt_confidence(kpi.get('avg_confidence'))} |",
+        f"| 平均置信度 | {_fmt_confidence(kpi.get('avg_confidence'), kpi.get('confidence_status'))} |",
         f"| 处理天数 | {kpi.get('processing_days', 0)} 天 |",
         f"| 复习天数 | {kpi.get('review_days', 0)} 天 |",
         "",
@@ -644,7 +663,11 @@ def render_html(report: dict[str, Any]) -> str:
     kpi_cards = [
         ("笔记数", kpi.get("notes", 0), "本月归档的笔记"),
         ("页面数", kpi.get("pages", 0), "本月处理的页面总数"),
-        ("平均置信度", _fmt_confidence(kpi.get("avg_confidence")), "页面识别置信度的平均值"),
+        (
+            "平均置信度",
+            _fmt_confidence(kpi.get("avg_confidence"), kpi.get("confidence_status")),
+            "仅统计历史真实数值；当前识别契约不提供置信度",
+        ),
         ("处理天数", f"{kpi.get('processing_days', 0)} 天", f"复习 {kpi.get('review_days', 0)} 天"),
     ]
     kpi_html = "".join(

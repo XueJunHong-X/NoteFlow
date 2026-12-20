@@ -1,0 +1,2 @@
+{"mode": "offline-mock", "frozen": false, "samples": ["sample_note_01.png", "sample_note_02.png"], "notes": ["<repo>/output/selftest/vault/未分类/Biology - Photosynthesis.md", "<repo>/output/selftest/vault/未分类/Calculus - Limits.md"], "elapsed_sec": 0.25, "vault": "<repo>/output/selftest/vault", "watch_dir": "<repo>/inbox", "ok": true}
+GUI_SELFTEST_EXIT=0

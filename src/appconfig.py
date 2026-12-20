@@ -4,7 +4,7 @@
 API Key 只存在这个文件里，日志与界面都不会完整显示（界面里打码）。
 
 这里是桌面端与命令行共用的唯一配置入口：
-- `default_workspace()` 决定默认的收件箱/笔记库位置（D 盘工作区）；
+- `default_workspace()` 决定默认的收件箱/笔记库位置（环境变量或用户目录）；
 - `AppConfig.to_settings()` 是 AppConfig -> Settings 的唯一映射，界面不再自己拼一套。
 """
 
@@ -24,20 +24,8 @@ logger = logging.getLogger(__name__)
 
 APP_DIR_NAME = "NoteFlow"
 
-# 约定的默认工作区。打包后如果它不存在（换机或别人的机器），自动退回用户目录。
-# 换路径：设环境变量 NOTEFLOW_WORKSPACE 即可（优先级最高）。
-PREFERRED_WORKSPACE = Path(
-    os.getenv("NOTEFLOW_PREFERRED_WORKSPACE") or "D:/Trae Work/Files/efficiency"
-)
-
-
-def _is_frozen() -> bool:
-    return bool(getattr(sys, "frozen", False))
-
-
-def _repo_root() -> Path:
-    """开发态仓库根目录；打包后不可靠，所以只用于非 frozen 场景。"""
-    return Path(__file__).resolve().parent.parent
+# 旧版本的 C 盘用户目录只用于迁移识别；新配置不再包含任何开发者个人路径。
+DEFAULT_WORKSPACE_NAME = "NoteFlow"
 
 
 def app_data_dir() -> Path:
@@ -128,20 +116,34 @@ def _load_install_id() -> str:
 
 
 def legacy_workspace() -> Path:
-    """P2 及以前的默认工作区（C 盘用户目录），仅用于旧配置迁移。"""
+    """P2 及以前的默认工作区（用户目录下的 NoteFlow），仅用于旧配置迁移。"""
     return Path.home() / APP_DIR_NAME
 
 
+def user_workspace() -> Path:
+    """所有用户都可写的默认工作区；目录按需创建，不要求预先存在。"""
+    return Path.home() / "Documents" / DEFAULT_WORKSPACE_NAME
+
+
+def _built_in_workspace() -> Path:
+    """不读取环境变量的内置默认位置，供无效路径修复使用。"""
+    return user_workspace()
+
+
 def default_workspace() -> Path:
-    """默认工作区根：优先 D 盘约定目录，其次仓库根，打包后换机退回用户目录。"""
-    env = (os.getenv("NOTEFLOW_WORKSPACE") or "").strip()
+    """桌面版默认工作区根：环境变量 > 当前用户的文档目录。
+
+    NOTEFLOW_PREFERRED_WORKSPACE 仅为旧版本兼容保留；不再内置个人绝对路径。
+    显式配置了不存在的路径时仍返回该路径，由目录创建/配置校验给出中文错误。
+    """
+    env = (
+        os.getenv("NOTEFLOW_WORKSPACE")
+        or os.getenv("NOTEFLOW_PREFERRED_WORKSPACE")
+        or ""
+    ).strip()
     if env:
         return Path(env).expanduser()
-    if _is_frozen():
-        if PREFERRED_WORKSPACE.is_dir():
-            return PREFERRED_WORKSPACE
-        return legacy_workspace()
-    return _repo_root()
+    return _built_in_workspace()
 
 
 def _path_usable(value: str) -> bool:
@@ -320,21 +322,31 @@ class AppConfig:
             config.cleanup_mode = "release"
         config.cleanup_retention_days = _normalize_retention(config.cleanup_retention_days)
 
+        workspace = _built_in_workspace()
+        safe_fallbacks = {
+            "watch_dir": str(workspace / "inbox"),
+            "output_dir": str(workspace / "output"),
+            "vault_dir": str(workspace / "vault"),
+        }
         for key in ("watch_dir", "output_dir", "vault_dir"):
             value = str(getattr(config, key) or "").strip()
             fallback = getattr(defaults, key)
+            safe_fallback = safe_fallbacks[key]
             if not value:
                 setattr(config, key, fallback)
                 continue
             if _is_legacy_path(value):
                 setattr(config, key, fallback)
                 config.repaired.append(
-                    f"{key} 仍在旧的 C 盘默认目录（{value}），已迁移到 {fallback}"
+                    f"{key} 仍在旧的用户默认目录（{value}），已迁移到 {fallback}"
                 )
             elif not _path_usable(value):
+                if not _path_usable(fallback):
+                    fallback = safe_fallback
                 setattr(config, key, fallback)
                 config.repaired.append(
-                    f"{key} 指向的磁盘在当前电脑不存在（{value}），已改用默认路径：{fallback}"
+                    f"{key} 指向的磁盘在当前电脑不存在（{value}），已改用默认路径：{fallback}。"
+                    "可设置环境变量 NOTEFLOW_WORKSPACE，或在设置中选择可写目录。"
                 )
 
         config.api_base = (config.api_base or "").strip().rstrip("/")

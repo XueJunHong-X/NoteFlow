@@ -155,6 +155,7 @@ def process_source(
     source = Path(source)
     started_at = datetime.now().isoformat(timespec="seconds")
     source_type = SOURCE_TYPES.get(source.suffix.lower(), "image")
+    page_model = "offline-sample" if mock else settings.model
     try:
         source_id = manifest.source_id_for(source)
     except OSError:
@@ -191,7 +192,7 @@ def process_source(
                 vault_dir=str(settings.vault_dir),
                 notes=[],
                 source_sha256=source_sha256,
-                model=settings.model,
+                model=page_model,
             )
         raise
     total = pages.total
@@ -251,7 +252,7 @@ def process_source(
             )
             outputs.append(output)
             page_records.append(
-                contracts.PageRecord(index=page.index, note=str(output), model=settings.model)
+                contracts.PageRecord(index=page.index, note=str(output), model=page_model)
             )
             page_ok = True
             if progress is not None:
@@ -261,7 +262,7 @@ def process_source(
             failed += 1
             page_records.append(
                 contracts.PageRecord(
-                    index=page.index, status=contracts.STATUS_FAILED, model=settings.model
+                    index=page.index, status=contracts.STATUS_FAILED, model=page_model
                 )
             )
             _record_failure(settings, source, page.index, stage, exc)
@@ -344,7 +345,7 @@ def process_source(
                 notes=notes,
                 source_sha256=source_sha256,
                 pages=page_records,
-                model=settings.model,
+                model=page_model,
             )
 
     if is_document:
@@ -434,6 +435,7 @@ def main() -> int:
     args = _parse_args()
 
     settings = Settings.from_env()
+    storage.configure_write_retries_from_settings(settings)
     if args.watch_dir:
         settings.watch_dir = args.watch_dir.expanduser()
     if args.output_dir:
@@ -481,7 +483,29 @@ def main() -> int:
         except FileNotFoundError as exc:
             logger.error("%s", exc)
             return 2
-        logger.info("重建完成：%d 篇笔记已归档到 %s", len(outputs), settings.vault_dir)
+        if outputs.empty_input:
+            logger.error(
+                "未找到可重建的笔记：%s 中没有 Markdown 文件。请先导入并生成笔记，再执行 --rebuild-vault。",
+                source_notes,
+            )
+            return 3
+        if outputs.all_failed:
+            logger.error(
+                "重建全部失败：0/%d 篇成功（失败 %d 篇）。请查看失败明细：%s",
+                outputs.total,
+                outputs.failed,
+                settings.failure_log,
+            )
+            return 1
+        if outputs.failed:
+            logger.warning(
+                "重建部分完成：%d/%d 篇成功，%d 篇失败；失败明细：%s",
+                outputs.updated,
+                outputs.total,
+                outputs.failed,
+                settings.failure_log,
+            )
+        logger.info("重建完成：%d/%d 篇笔记已归档到 %s", outputs.updated, outputs.total, settings.vault_dir)
         return 0
 
     if args.refresh_links:

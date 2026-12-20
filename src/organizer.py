@@ -1007,16 +1007,43 @@ def refresh_links(settings: Settings, vault_dir: Path | None = None) -> int:
     return updated
 
 
+class RebuildResult(list[Path]):
+    """已归档路径列表；同时携带输入总数与失败数，区分空输入和全部失败。"""
+
+    def __init__(self, outputs: Iterable[Path] = (), *, total: int = 0, failed: int = 0) -> None:
+        super().__init__(outputs)
+        self.total = int(total)
+        self.failed = int(failed)
+
+    @property
+    def updated(self) -> int:
+        return len(self)
+
+    @property
+    def empty_input(self) -> bool:
+        return self.total == 0
+
+    @property
+    def all_failed(self) -> bool:
+        return self.total > 0 and self.updated == 0 and self.failed >= self.total
+
+
 @_vault_write_locked
-def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
-    """把已有 Markdown 产物重新归档进 vault（用于离线验证，不调用模型）。"""
+def rebuild_vault(notes_dir: Path, settings: Settings) -> RebuildResult:
+    """把已有 Markdown 产物重新归档进 vault（用于离线验证，不调用模型）。
+
+    目录不存在抛 FileNotFoundError；目录存在但没有 *.md 时返回 total=0，
+    由入口层给出中文提示并非零退出。单篇失败继续处理其余笔记。
+    """
     notes_dir = Path(notes_dir)
     if not notes_dir.is_dir():
         raise FileNotFoundError(f"待重建目录不存在: {notes_dir}")
 
+    entries = sorted(_scan_root(notes_dir).rglob("*.md"))
+    total = len(entries)
     outputs: list[Path] = []
     failed = 0
-    for entry in sorted(_scan_root(notes_dir).rglob("*.md")):
+    for entry in entries:
         md = _logical_path(entry)
         try:
             note, fm = parse_markdown_note(md)
@@ -1047,13 +1074,23 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
             failed += 1
             failure_log.record(settings, md, None, "rebuild_vault", exc)
             logger.error("重建失败 %s: %s", md.name, exc)
-    logger.info(
-        "离线重建完成：%d/%d 篇（失败 %d 篇，明细见 %s）",
-        len(outputs),
-        len(list(notes_dir.rglob("*.md"))),
-        failed,
-        settings.failure_log,
-    )
+    if total == 0:
+        logger.warning("未找到可重建的笔记：%s 下没有 Markdown 文件，请先导入并生成笔记", notes_dir)
+    elif not outputs:
+        logger.error(
+            "离线重建全部失败：0/%d 篇成功（失败 %d 篇，明细见 %s）",
+            total,
+            failed,
+            settings.failure_log,
+        )
+    else:
+        logger.info(
+            "离线重建完成：%d/%d 篇成功（失败 %d 篇，明细见 %s）",
+            len(outputs),
+            total,
+            failed,
+            settings.failure_log,
+        )
 
     if settings.link_enabled and outputs:
         try:
@@ -1061,7 +1098,7 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
         except Exception as exc:
             failure_log.record(settings, notes_dir, None, "refresh_links", exc)
             logger.warning("双链全量刷新失败（不影响已归档笔记）: %s", exc)
-    return outputs
+    return RebuildResult(outputs, total=total, failed=failed)
 
 
 def main() -> int:
@@ -1074,11 +1111,12 @@ def main() -> int:
 
     settings = Settings.from_env()
     settings.output_dir = args.output_dir
+    storage.configure_write_retries_from_settings(settings)
     setup_logging(settings.log_level)
     settings.ensure_dirs()
 
-    rebuild_vault(args.notes_dir, settings)
-    return 0
+    result = rebuild_vault(args.notes_dir, settings)
+    return 0 if result.updated else 1 if result.total else 3
 
 
 if __name__ == "__main__":

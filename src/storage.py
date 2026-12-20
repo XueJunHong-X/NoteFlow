@@ -17,8 +17,11 @@ import hashlib
 import json
 import logging
 import os
+import random
 import tempfile
 import threading
+import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +29,61 @@ logger = logging.getLogger(__name__)
 
 TEMP_SUFFIX = ".tmp"
 CHUNK_SIZE = 1 << 20
+
+
+@dataclass(frozen=True)
+class WriteRetryPolicy:
+    """os.replace 遇到 Windows 文件占用时的有限重试策略。
+
+    retries 是首次替换失败后的额外重试次数；base_delay/max_delay 单位为秒。
+    jitter=True 时在指数退避区间内取随机值，降低多线程同时重试的碰撞。
+    """
+
+    retries: int = 5
+    base_delay: float = 0.05
+    max_delay: float = 0.4
+    jitter: bool = True
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "retries", max(0, int(self.retries)))
+        object.__setattr__(self, "base_delay", max(0.0, float(self.base_delay)))
+        object.__setattr__(self, "max_delay", max(0.0, float(self.max_delay)))
+
+    def delay(self, retry_index: int) -> float:
+        """retry_index 从 0 开始：50ms、100ms、200ms、400ms、400ms……"""
+        ceiling = min(self.max_delay, self.base_delay * (2**retry_index))
+        if ceiling <= 0:
+            return 0.0
+        return random.uniform(0.0, ceiling) if self.jitter else ceiling
+
+
+_retry_policy = WriteRetryPolicy()
+_retry_policy_lock = threading.Lock()
+
+
+def configure_write_retries(
+    *,
+    retries: int | None = None,
+    base_delay: float | None = None,
+    max_delay: float | None = None,
+    jitter: bool | None = None,
+) -> WriteRetryPolicy:
+    """更新进程级写盘重试策略；未传入的项沿用当前值。"""
+    global _retry_policy
+    with _retry_policy_lock:
+        current = _retry_policy
+        _retry_policy = WriteRetryPolicy(
+            retries=current.retries if retries is None else retries,
+            base_delay=current.base_delay if base_delay is None else base_delay,
+            max_delay=current.max_delay if max_delay is None else max_delay,
+            jitter=current.jitter if jitter is None else bool(jitter),
+        )
+        return _retry_policy
+
+
+def get_write_retry_policy() -> WriteRetryPolicy:
+    with _retry_policy_lock:
+        return _retry_policy
 
 
 def _fsync_dir(path: Path) -> None:
@@ -58,6 +116,46 @@ def _discard_temp(temp: Path) -> None:
         logger.warning("清理临时文件失败 %s: %s", temp, exc)
 
 
+def configure_write_retries_from_settings(settings: Any) -> WriteRetryPolicy:
+    """把 Settings 中的写盘重试参数应用到进程级唯一策略。"""
+    return configure_write_retries(
+        retries=getattr(settings, "write_replace_retries", 5),
+        base_delay=getattr(settings, "write_retry_base_delay", 0.05),
+        max_delay=getattr(settings, "write_retry_max_delay", 0.4),
+        jitter=getattr(settings, "write_retry_jitter", True),
+    )
+
+
+def _replace_with_retry(temp: Path, target: Path, policy: WriteRetryPolicy) -> None:
+    """只重试替换阶段的 PermissionError；写临时文件/fsync 错误不在这里重试。"""
+    attempts = policy.retries + 1
+    for attempt in range(attempts):
+        try:
+            os.replace(temp, target)
+            return
+        except PermissionError as exc:
+            if attempt >= policy.retries:
+                raise PermissionError(
+                    getattr(exc, "errno", None) or 13,
+                    "文件可能正被 Obsidian、Markdown 编辑器或杀毒软件占用，"
+                    f"重试 {attempts} 次后仍无法替换：{target}。"
+                    "请关闭占用该文件的程序后重试；原文件未被替换，本次写入未完成。"
+                    f"原始错误：{exc}",
+                    str(target),
+                ) from exc
+            delay = policy.delay(attempt)
+            logger.warning(
+                "替换文件被占用，%.3f 秒后进行第 %d/%d 次重试：%s（%s）",
+                delay,
+                attempt + 1,
+                policy.retries,
+                target,
+                exc,
+            )
+            if delay > 0:
+                time.sleep(delay)
+
+
 def atomic_write_text(
     path: Path,
     text: str,
@@ -65,11 +163,16 @@ def atomic_write_text(
     encoding: str = "utf-8",
     errors: str = "strict",
     newline: str | None = "",
+    retry_policy: WriteRetryPolicy | None = None,
 ) -> Path:
-    """原子写文本：成功返回目标路径；任何异常都保证原文件不变、临时文件被清理。"""
+    """原子写文本：成功返回目标路径；任何异常都保证原文件不变、临时文件被清理。
+
+    retry_policy 只控制 os.replace 的 PermissionError；默认使用进程级配置。
+    """
     target = Path(path)
     parent = target.parent
     parent.mkdir(parents=True, exist_ok=True)
+    policy = get_write_retry_policy() if retry_policy is None else retry_policy
     fd, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=TEMP_SUFFIX, dir=str(parent))
     temp = Path(temp_name)
     try:
@@ -77,7 +180,7 @@ def atomic_write_text(
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp, target)
+        _replace_with_retry(temp, target, policy)
     except BaseException:  # 含 KeyboardInterrupt：中断也不能留下半截文件
         try:
             os.close(fd)  # fdopen 之前失败时 fd 还开着；已关闭时这里只会抛 OSError

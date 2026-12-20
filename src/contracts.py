@@ -24,6 +24,9 @@ STATUS_PARTIAL = "partial"
 STATUS_FAILED = "failed"
 STATUS_DRY_RUN = "dry_run"
 
+# 当前识别契约不返回可信度；新记录显式标注，不能用 null 或固定数值冒充。
+CONFIDENCE_UNSUPPORTED = "unsupported"
+
 # 旧版清单把「全部成功」写成 complete；读取时统一映射到 done
 LEGACY_STATUS = {"complete": STATUS_DONE}
 
@@ -43,7 +46,10 @@ def _as_int(value: Any, default: int = 0) -> int:
         return default
 
 
-def _as_float(value: Any) -> float | None:
+def _as_confidence(value: Any) -> float | str | None:
+    """数值原样转换；unsupported 保留语义；旧 null/非法值只表示未知。"""
+    if isinstance(value, str) and value.strip().lower() == CONFIDENCE_UNSUPPORTED:
+        return CONFIDENCE_UNSUPPORTED
     if value is None or value == "":
         return None
     try:
@@ -59,7 +65,7 @@ class PageRecord:
     index: int
     note: str = ""
     status: str = "ok"
-    confidence: float | None = None
+    confidence: float | str | None = CONFIDENCE_UNSUPPORTED
     model: str = ""
 
     def as_dict(self) -> dict[str, Any]:
@@ -80,7 +86,7 @@ class PageRecord:
             index=_as_int(data.get("index")),
             note=str(data.get("note") or ""),
             status=str(data.get("status") or "ok"),
-            confidence=_as_float(data.get("confidence")),
+            confidence=_as_confidence(data.get("confidence", CONFIDENCE_UNSUPPORTED)),
             model=str(data.get("model") or ""),
         )
 

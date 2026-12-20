@@ -42,11 +42,8 @@ INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
 
 CLEANUP_EXTENSIONS = tuple(IMAGE_EXTENSIONS) + tuple(DOCUMENT_EXTENSIONS)
 
-# 硬拒绝：演示环境、参赛材料。用户真实 vault 通过 settings.vault_dir 动态加入。
-STATIC_DENY_ROOTS = (
-    Path(r"D:\NoteFlow-Demo"),
-    Path(r"E:\NoteFlow-参赛材料"),
-)
+# 真实 vault、output、清理日志目录由 _deny_roots 动态保护；
+# 额外演示/材料目录通过 NOTEFLOW_CLEANUP_PROTECTED_ROOTS 配置，不写死个人路径。
 
 LOG_MAX_BYTES = 5 * 1024 * 1024
 LOG_KEEP = 5
@@ -391,7 +388,7 @@ class CleanupService:
 
     def _deny_roots(self) -> list[Path]:
         roots = [Path(self.settings.vault_dir), Path(self.settings.output_dir), self.cleanup_dir]
-        roots.extend(STATIC_DENY_ROOTS)
+        roots.extend(Path(value).expanduser() for value in getattr(self.settings, "cleanup_protected_roots", ()))
         return roots
 
     def _check_managed(self, path: Path) -> Check:
