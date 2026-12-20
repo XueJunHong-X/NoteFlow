@@ -1,0 +1,1027 @@
+<!--
+  NoteFlow v0.3.0 交互演示页（单文件）。
+  本文件是构建模板：由 docs/demo/build_demo_page.py 把真实离线运行采集的数据注入占位符后，
+  生成交付物 docs/demo/index.html（内联 CSS/JS、无外链、无 API Key）。
+  直接打开本模板看不到数据，请打开 index.html。
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoteFlow v0.3.0 · 交互演示（单文件 · 离线）</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #F6F3EE;
+  --card: #FFFDF8;
+  --border: #E6E1D5;
+  --border-strong: #D8D0C2;
+  --ink: #1B2333;
+  --ink-soft: #465064;
+  --muted: #8A8172;
+  --accent: #2E6AFB;
+  --accent-soft: #EAF0FF;
+  --success: #1F7A52;
+  --success-soft: #E8F3EC;
+  --warn: #9A5B00;
+  --warn-soft: #FBF0DC;
+  --danger: #B3261E;
+  --danger-soft: #FBEAE7;
+  --log-bg: #0F1420;
+  --log-ink: #D5D9E2;
+  --sans: "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, sans-serif;
+  --display: Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  --mono: Consolas, "SF Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px; }
+h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.35; }
+h1 { font-size: 30px; }
+h2 { font-size: 20px; }
+h3 { font-size: 16px; font-family: var(--sans); font-weight: 700; }
+p { margin: 8px 0; }
+code, .mono, .num { font-family: var(--mono); }
+.num { font-variant-numeric: tabular-nums; }
+a { color: var(--accent); }
+
+.masthead { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; text-transform: uppercase; }
+.lede { color: var(--ink-soft); margin: 6px 0 0; }
+.badges { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.badge {
+  display: inline-block; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--card);
+  font-size: 12px; color: var(--ink-soft); white-space: nowrap;
+}
+.badge-warn { background: var(--warn-soft); border-color: #E7D3A8; color: var(--warn); font-weight: 700; }
+.badge-ok { background: var(--success-soft); border-color: #C6DFD0; color: var(--success); font-weight: 700; }
+.badge-danger { background: var(--danger-soft); border-color: #EFC9C4; color: var(--danger); font-weight: 700; }
+
+.card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px 22px; margin-bottom: 18px;
+}
+.card > h2 { margin-bottom: 4px; }
+.section-note { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+
+.stepper { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.step {
+  flex: 1 1 150px; text-align: left; cursor: pointer;
+  background: var(--card); border: 1px solid var(--border-strong); border-radius: 10px;
+  padding: 10px 12px; font-family: var(--sans); color: var(--ink);
+}
+.step:hover { border-color: var(--accent); }
+.step[aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+.step .idx { font-family: var(--mono); font-size: 12px; color: var(--muted); display: block; }
+.step .name { font-weight: 700; display: block; }
+.step .hint { font-size: 12px; color: var(--muted); display: block; }
+
+.row { display: flex; flex-wrap: wrap; gap: 14px; }
+.col { flex: 1 1 320px; min-width: 0; }
+
+button.btn {
+  cursor: pointer; font-family: var(--sans); font-size: 14px;
+  background: var(--accent); color: #fff; border: 1px solid var(--accent);
+  border-radius: 8px; padding: 8px 14px;
+}
+button.btn:hover { background: #1F55E0; }
+button.btn.ghost { background: var(--card); color: var(--ink); border-color: var(--border-strong); }
+button.btn.ghost:hover { border-color: var(--accent); color: var(--accent); }
+button.btn.small { padding: 5px 10px; font-size: 13px; }
+button.btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td.num, th.num { font-family: var(--mono); }
+
+pre {
+  background: var(--log-bg); color: var(--log-ink); border-radius: 8px;
+  padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+  margin: 8px 0; white-space: pre-wrap; word-break: break-word;
+}
+pre.light { background: #FBF8F2; color: var(--ink); border: 1px solid var(--border); }
+
+.thumb { width: 100%; max-width: 220px; border: 1px solid var(--border-strong); border-radius: 6px; display: block; background: #fff; }
+.source-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #FBF8F2; }
+
+.log { background: var(--log-bg); color: var(--log-ink); border-radius: 8px; padding: 12px 14px; font-family: var(--mono); font-size: 12.5px; line-height: 1.65; min-height: 120px; max-height: 320px; overflow-y: auto; }
+.log .line { white-space: pre-wrap; word-break: break-word; }
+.log .dim { color: #8A93A8; }
+
+.progress { height: 8px; border-radius: 999px; background: #EDE7DB; overflow: hidden; margin: 10px 0 14px; }
+.progress > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .18s linear; }
+
+.md { font-size: 14px; }
+.md h1, .md h2, .md h3 { font-family: var(--display); margin: 14px 0 6px; }
+.md h1 { font-size: 20px; }
+.md h2 { font-size: 17px; }
+.md h3 { font-size: 15px; }
+.md ul { margin: 6px 0; padding-left: 20px; }
+.md blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--border-strong); color: var(--ink-soft); background: #FBF8F2; }
+.md .fm { border: 1px solid var(--border); border-radius: 8px; background: #FBF8F2; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+.md .fm div { display: flex; gap: 10px; }
+.md .fm b { color: var(--muted); font-weight: 600; min-width: 96px; }
+.wl { color: #6D3FC4; background: #F3EEFB; border: 1px solid #E0D5F5; border-radius: 4px; padding: 0 3px; font-family: var(--mono); font-size: 12.5px; }
+.wl.dead { color: var(--danger); background: var(--danger-soft); border-color: #EFC9C4; }
+
+.tree { border: 1px solid var(--border); border-radius: 8px; background: #FBF8F2; padding: 10px 14px; font-size: 13px; }
+.tree ul { margin: 4px 0; padding-left: 18px; }
+.tree > ul { padding-left: 4px; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.tab { cursor: pointer; border: 1px solid var(--border-strong); background: var(--card); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-family: var(--sans); color: var(--ink); }
+.tab[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.flash { border: 1px solid var(--border-strong); border-radius: 10px; background: #FBF8F2; padding: 12px 14px; cursor: pointer; text-align: left; font-family: var(--sans); color: var(--ink); min-height: 132px; }
+.flash:hover { border-color: var(--accent); }
+.flash .q { font-weight: 700; }
+.flash .meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.flash .side { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.flash.flipped { background: var(--accent-soft); border-color: var(--accent); }
+.flash .hl { color: var(--warn); font-weight: 700; }
+
+.verdict { border-radius: 10px; padding: 14px 16px; margin-top: 12px; border: 1px solid var(--border-strong); }
+.verdict.reject { background: var(--danger-soft); border-color: #EFC9C4; }
+.verdict.accept { background: var(--success-soft); border-color: #C6DFD0; }
+.verdict h3 { margin-bottom: 6px; }
+.verdict .why { margin: 6px 0; }
+
+.fail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.fail { border: 1px solid var(--border-strong); border-radius: 10px; background: #FBF8F2; padding: 14px 16px; }
+.fail h3 { display: flex; align-items: center; gap: 8px; }
+.fail dl { margin: 8px 0 0; }
+.fail dt { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.fail dd { margin: 2px 0 0; font-size: 13.5px; }
+.fail .msg { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; }
+
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.hintline { font-size: 12.5px; color: var(--muted); }
+.foot { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--border); padding-top: 14px; margin-top: 24px; }
+.pill { display: inline-block; font-family: var(--mono); font-size: 12px; background: #FBF8F2; border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; }
+input[type="text"] { font-family: var(--mono); font-size: 13px; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); color: var(--ink); min-width: 260px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">NoteFlow v<span id="app-version">0.3.0</span> · 交互演示页</p>
+      <h1>手写笔记 → 结构化 Obsidian 笔记</h1>
+      <p class="lede">单文件 · 内联 CSS/JS · 无外链 · 无 API Key · 断网也能走完 6 步</p>
+    </div>
+    <div class="badges">
+      <span class="badge badge-warn" id="demo-label">演示数据，来自本地离线运行</span>
+      <span class="badge">识别结果 = 仓库内置离线示例（recognition_mode=mock · model=offline-sample）</span>
+    </div>
+  </header>
+
+  <nav class="stepper" id="stepper" aria-label="演示步骤"></nav>
+
+  <main>
+    <section class="card" id="panel" aria-live="polite"></section>
+
+    <section class="card" id="badlink">
+      <h2>坏链拒绝演示</h2>
+      <p class="section-note">
+        故意往笔记里插一条双链，看系统怎么拒绝。下面的判定由本页按固定规则<b>只读比对</b>真实 vault 得出，
+        不生成、不改写任何链接；每条预设都附了一次真实后端演练的记录。
+      </p>
+      <div id="badlink-body"></div>
+    </section>
+
+    <section class="card" id="failures">
+      <h2>失败态演示</h2>
+      <p class="section-note">四种失败各跑了一次真实命令行：中文原因、下一步动作、以及「不丢已完成页」的证据都在下面。</p>
+      <div class="fail-grid" id="failures-body"></div>
+    </section>
+
+    <section class="card" id="provenance">
+      <h2>数据来源与诚实声明</h2>
+      <div id="provenance-body"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>本页由 <code>docs/demo/build_demo_page.py</code> 生成，交付物是单文件 <code>docs/demo/index.html</code>。
+       页面不发起任何网络请求，不含任何 API Key；打开方式：双击文件即可（<code>file://</code>）。</p>
+  </footer>
+</div>
+
+<script id="demo-data" type="application/json">__DEMO_DATA__</script>
+<script>
+(function () {
+  'use strict';
+
+  var DATA = JSON.parse(document.getElementById('demo-data').textContent);
+  var STEPS = [
+    { id: 1, name: '导入示例', hint: '2 张合成样例图' },
+    { id: 2, name: '处理中', hint: '预处理 → 识别 → 归档' },
+    { id: 3, name: '结构化 Markdown', hint: '标题 / 重点 / 关联 / 导图' },
+    { id: 4, name: '课程索引', hint: '索引页与课程总览' },
+    { id: 5, name: '双链', hint: '链接审计与坏链拒绝' },
+    { id: 6, name: '复习卡', hint: '由产物按固定规则派生' }
+  ];
+
+  var state = {
+    step: 1,
+    imported: false,
+    proc: 'idle',          // idle | running | done
+    procShown: 0,
+    noteIdx: 0,
+    view: 'render',        // render | source
+    flipped: {},
+    bad: null,
+    badInput: '',
+    procTimer: null,
+    procToken: 0
+  };
+
+  // ---------------------------------------------------------------- helpers
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function byId(id) { return document.getElementById(id); }
+  function fmtBytes(n) {
+    var value = Number(n) || 0;
+    if (value >= 1048576) return (value / 1048576).toFixed(1) + ' MB';
+    if (value >= 1024) return Math.round(value / 1024) + ' KB';
+    return value + ' B';
+  }
+  function shortHash(text) { return String(text || '').slice(0, 12); }
+
+  // ------------------------------------------------------------ markdown 渲染
+  function mdInline(text) {
+    return text
+      .replace(/\[\[([^\]]+)\]\]/g, function (whole, inner) {
+        return '<span class="wl">' + inner + '</span>';
+      })
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  function mermaidTree(source) {
+    var rows = [];
+    var root = '';
+    String(source || '').split('\n').forEach(function (line) {
+      if (!line.trim() || /^\s*mindmap\s*$/.test(line)) return;
+      var rootMatch = line.match(/^\s*root\(\((.*)\)\)\s*$/);
+      if (rootMatch) { root = rootMatch[1]; return; }
+      var indent = line.match(/^\s*/)[0].length;
+      rows.push({ depth: Math.max(1, Math.round((indent - 2) / 2)), text: line.trim() });
+    });
+    if (!root) return '';
+    var html = '<div class="tree"><ul><li><b>' + esc(root) + '</b>';
+    var stack = [0];
+    rows.forEach(function (row) {
+      while (stack.length - 1 < row.depth) { html += '<ul>'; stack.push(stack.length); }
+      while (stack.length - 1 > row.depth) { html += '</li></ul>'; stack.pop(); }
+      html += '<li>' + esc(row.text);
+    });
+    while (stack.length > 1) { html += '</li></ul>'; stack.pop(); }
+    html += '</li></ul></div>';
+    return html;
+  }
+
+  function renderMarkdown(markdown) {
+    var lines = String(markdown || '').split('\n');
+    var html = '';
+    var index = 0;
+    var front = {};
+
+    if (lines[0] && lines[0].trim() === '---') {
+      var end = -1;
+      for (var i = 1; i < lines.length; i++) {
+        if (lines[i].trim() === '---') { end = i; break; }
+      }
+      if (end > 0) {
+        for (var j = 1; j < end; j++) {
+          var row = lines[j];
+          var match = row.match(/^([A-Za-z_]+):\s*(.*)$/);
+          if (match) {
+            var key = match[1];
+            var value = match[2].trim();
+            if (!value) {
+              var items = [];
+              for (var k = j + 1; k < end && /^\s*-\s+/.test(lines[k]); k++) {
+                items.push(lines[k].replace(/^\s*-\s+/, '').trim());
+                j = k;
+              }
+              front[key] = items;
+            } else {
+              front[key] = value.replace(/^"(.*)"$/, '$1');
+            }
+          }
+        }
+        index = end + 1;
+        html += '<div class="fm">';
+        Object.keys(front).forEach(function (key) {
+          var value = front[key];
+          var shown = Array.isArray(value) ? value.join('、') : value;
+          html += '<div><b>' + esc(key) + '</b><span>' + esc(shown) + '</span></div>';
+        });
+        html += '</div>';
+      }
+    }
+
+    var paragraph = [];
+    function flush() {
+      if (!paragraph.length) return;
+      html += '<p>' + mdInline(paragraph.join('<br>')) + '</p>';
+      paragraph = [];
+    }
+
+    for (; index < lines.length; index++) {
+      var line = lines[index];
+      var trimmed = line.trim();
+      if (!trimmed) { flush(); continue; }
+
+      if (/^```/.test(trimmed)) {
+        flush();
+        var fence = [];
+        var language = trimmed.replace(/^```/, '').trim();
+        index++;
+        while (index < lines.length && !/^```/.test(lines[index].trim())) {
+          fence.push(lines[index]);
+          index++;
+        }
+        if (language === 'mermaid') {
+          html += mermaidTree(fence.join('\n'));
+          html += '<details><summary>查看 Mermaid 源码</summary><pre class="light">' + esc(fence.join('\n')) + '</pre></details>';
+        } else {
+          html += '<pre class="light">' + esc(fence.join('\n')) + '</pre>';
+        }
+        continue;
+      }
+
+      var heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        flush();
+        var level = Math.min(3, heading[1].length);
+        html += '<h' + level + '>' + mdInline(esc(heading[2])) + '</h' + level + '>';
+        continue;
+      }
+
+      if (/^>\s?/.test(trimmed)) {
+        flush();
+        var quote = [];
+        while (index < lines.length && /^>\s?/.test(lines[index].trim())) {
+          quote.push(lines[index].trim().replace(/^>\s?/, ''));
+          index++;
+        }
+        index--;
+        html += '<blockquote>' + mdInline(esc(quote.join(' '))) + '</blockquote>';
+        continue;
+      }
+
+      if (/^-\s+/.test(trimmed)) {
+        flush();
+        var items = [];
+        while (index < lines.length && /^-\s+/.test(lines[index].trim())) {
+          items.push(lines[index].trim().replace(/^-\s+/, ''));
+          index++;
+        }
+        index--;
+        html += '<ul>' + items.map(function (item) {
+          return '<li>' + mdInline(esc(item)) + '</li>';
+        }).join('') + '</ul>';
+        continue;
+      }
+
+      paragraph.push(esc(line));
+    }
+    flush();
+    return '<div class="md">' + html + '</div>';
+  }
+
+  // ------------------------------------------------------------- 步骤导航
+  function renderStepper() {
+    var html = STEPS.map(function (step) {
+      var current = step.id === state.step;
+      return '<button class="step" data-action="step" data-step="' + step.id + '"' +
+        (current ? ' aria-current="step"' : '') + '>' +
+        '<span class="idx">第 ' + step.id + ' 步 / 共 6 步</span>' +
+        '<span class="name">' + esc(step.name) + '</span>' +
+        '<span class="hint">' + esc(step.hint) + '</span></button>';
+    }).join('');
+    byId('stepper').innerHTML = html;
+  }
+
+  function navButtons() {
+    var prev = state.step > 1;
+    var next = state.step < STEPS.length;
+    return '<div class="row" style="margin-top:16px;justify-content:space-between">' +
+      '<button class="btn ghost small" data-action="prev"' + (prev ? '' : ' disabled') + '>← 上一步</button>' +
+      '<span class="hintline">第 ' + state.step + ' / 6 步：' + esc(STEPS[state.step - 1].name) + '</span>' +
+      '<button class="btn small" data-action="next"' + (next ? '' : ' disabled') + '>下一步 →</button>' +
+      '</div>';
+  }
+
+  // ------------------------------------------------------------------ 步骤 1
+  function renderStep1() {
+    var sources = DATA.sources;
+    var cards = sources.map(function (source, idx) {
+      var imported = state.imported;
+      return '<div class="source-card">' +
+        '<img class="thumb" alt="' + esc(source.name) + ' 缩略图" src="' + source.thumb + '">' +
+        '<h3 style="margin-top:10px">' + esc(source.name) + '</h3>' +
+        '<dl class="kv">' +
+        '<dt>大小</dt><dd class="num">' + esc(fmtBytes(source.size)) + '</dd>' +
+        '<dt>尺寸</dt><dd class="num">' + source.width + ' × ' + source.height + '</dd>' +
+        '<dt>sha256</dt><dd class="num">' + esc(shortHash(source.sha256)) + '…</dd>' +
+        '<dt>来源</dt><dd>仓库内置合成样例（tests/sample_images）</dd>' +
+        '<dt>状态</dt><dd>' + (imported ? '<span class="badge badge-ok">已放入监听目录</span>' : '<span class="badge">待导入</span>') + '</dd>' +
+        '</dl></div>';
+    }).join('');
+
+    return '<h2>第 1 步 · 导入示例</h2>' +
+      '<p class="section-note">NoteFlow 监听一个文件夹。这里用仓库自带的 2 张合成样例图（英文手写体合成图，不是真实笔记）代替你的照片。</p>' +
+      '<div class="row">' + cards + '</div>' +
+      '<p style="margin-top:14px">' +
+      '<button class="btn" data-action="import">' + (state.imported ? '重新导入这 2 个示例' : '导入这 2 个示例') + '</button> ' +
+      '<span class="hintline">' + (state.imported
+        ? '监听目录里现在有 ' + sources.length + ' 个文件，可以进入第 2 步。'
+        : '点击后把 2 个文件放进监听目录（演示页只做展示，不读你的磁盘）。') + '</span></p>' +
+      navButtons();
+  }
+
+  // ------------------------------------------------------------------ 步骤 2
+  function procLines() {
+    return DATA.meta.demo_log;
+  }
+
+  function renderStep2() {
+    var lines = procLines();
+    var total = lines.length;
+    var shown = state.proc === 'done' ? total : state.procShown;
+    var pct = total ? Math.round(shown / total * 100) : 0;
+    var logHtml = lines.slice(0, shown).map(function (line) {
+      var dim = /^(=+|  演示结束|  注意|      )/.test(line) || /^\s*$/.test(line);
+      return '<div class="line' + (dim ? ' dim' : '') + '">' + esc(line) + '</div>';
+    }).join('');
+
+    var manifests = DATA.sources.map(function (source) {
+      var m = source.manifest;
+      return '<tr>' +
+        '<td>' + esc(m.source_file) + '</td>' +
+        '<td class="num">' + m.pages_total + '</td>' +
+        '<td class="num">' + m.pages_ok + '</td>' +
+        '<td class="num">' + m.pages_failed + '</td>' +
+        '<td><span class="pill">' + esc(m.status) + '</span></td>' +
+        '<td><span class="pill">' + esc(m.recognition_mode) + '</span></td>' +
+        '<td><span class="pill">' + esc(m.model) + '</span></td>' +
+        '<td><span class="pill">' + esc(m.pages[0] ? m.pages[0].confidence : '') + '</span></td>' +
+        '<td class="num">' + esc(m.app_version) + '</td>' +
+        '</tr>';
+    }).join('');
+
+    var pre = DATA.sources.map(function (source) {
+      return '<div class="col"><img class="thumb" alt="预处理结果缩略图" src="' + source.preprocessed_thumb + '">' +
+        '<p class="hintline">' + esc(source.name) + ' → ' + esc(source.preprocessed_name) +
+        '（' + source.preprocessed_width + ' × ' + source.preprocessed_height + '，' + esc(fmtBytes(source.preprocessed_size)) + '）</p></div>';
+    }).join('');
+
+    return '<h2>第 2 步 · 处理中</h2>' +
+      '<p class="section-note">下面每一行都是 <code>' + esc(DATA.meta.demo_cmd) + '</code> 的真实输出（退出码 ' +
+      DATA.meta.demo_exit + '），不是页面里手写的文案。</p>' +
+      '<div class="progress"><i style="width:' + pct + '%"></i></div>' +
+      '<p><button class="btn" data-action="replay">' + (state.proc === 'running' ? '处理中…' : '重放处理过程') + '</button> ' +
+      '<button class="btn ghost small" data-action="skip-proc">跳过动画</button> ' +
+      '<span class="hintline" id="proc-state" data-proc="' + state.proc + '">已展示 ' + shown + ' / ' + total + ' 行</span></p>' +
+      '<div class="log" id="proc-log">' + (logHtml || '<div class="line dim">点击「重放处理过程」查看真实运行日志。</div>') + '</div>' +
+      '<h3 style="margin-top:18px">清单（output/manifests/*.json）</h3>' +
+      '<table><thead><tr><th>来源文件</th><th class="num">页数</th><th class="num">成功</th><th class="num">失败</th>' +
+      '<th>状态</th><th>识别模式</th><th>模型</th><th>置信度</th><th class="num">版本</th></tr></thead><tbody>' +
+      manifests + '</tbody></table>' +
+      '<p class="hintline">当前识别契约不返回置信度，清单里明确写 <code>unsupported</code>，不用占位数值冒充。</p>' +
+      '<h3 style="margin-top:18px">预处理产物（去阴影 → 倾斜矫正 → 对比度增强）</h3>' +
+      '<div class="row">' + pre + '</div>' +
+      navButtons();
+  }
+
+  function playProcess() {
+    if (state.procTimer) { clearInterval(state.procTimer); state.procTimer = null; }
+    state.procToken += 1;
+    var token = state.procToken;
+    state.proc = 'running';
+    state.procShown = 0;
+    renderPanel();
+    var lines = procLines();
+    state.procTimer = setInterval(function () {
+      if (token !== state.procToken) { clearInterval(state.procTimer); state.procTimer = null; return; }
+      state.procShown += 1;
+      if (state.procShown >= lines.length) {
+        state.procShown = lines.length;
+        state.proc = 'done';
+        clearInterval(state.procTimer);
+        state.procTimer = null;
+      }
+      if (state.step === 2) { renderPanel(); }
+    }, 70);
+  }
+
+  function finishProcess() {
+    if (state.procTimer) { clearInterval(state.procTimer); state.procTimer = null; }
+    state.procToken += 1;
+    state.proc = 'done';
+    state.procShown = procLines().length;
+    renderPanel();
+  }
+
+  // ------------------------------------------------------------------ 步骤 3
+  function renderStep3() {
+    var notes = DATA.notes;
+    var note = notes[state.noteIdx] || notes[0];
+    var tabs = notes.map(function (item, idx) {
+      return '<button class="tab" data-action="note" data-index="' + idx + '" aria-pressed="' +
+        (idx === state.noteIdx) + '">' + esc(item.title) + '</button>';
+    }).join('');
+
+    var body;
+    if (state.view === 'source') {
+      body = '<pre class="light">' + esc(note.markdown) + '</pre>';
+    } else {
+      var sections = note.sections.map(function (section) {
+        var heading = String(section.heading || '').trim();
+        var content = String(section.content || '').split('\n').filter(function (line) { return line.trim(); });
+        var highlights = (section.highlights || []).map(function (item) { return String(item); });
+        var lines = content.map(function (line) {
+          var marked = highlights.some(function (hl) { return hl && line.indexOf(hl) >= 0; });
+          return '<li' + (marked ? ' class="hl"' : '') + '>' + mdInline(esc(line)) + '</li>';
+        }).join('');
+        return '<div class="source-card" style="margin-bottom:10px">' +
+          (heading ? '<h3>' + esc(heading) + '</h3>' : '') +
+          (lines ? '<ul>' + lines + '</ul>' : '<p class="hintline">（无正文）</p>') +
+          (highlights.length ? '<p class="hintline">重点：' + esc(highlights.join('；')) + '</p>' : '') +
+          '</div>';
+      }).join('');
+
+      var arrows = (note.arrows || []).map(function (arrow) {
+        return '<li>' + esc(arrow.from) + ' → ' + esc(arrow.to) +
+          (arrow.relation ? '（' + esc(arrow.relation) + '）' : '') + '</li>';
+      }).join('');
+
+      body = '<dl class="kv" style="margin-bottom:12px">' +
+        '<dt>标题</dt><dd>' + esc(note.title) + '</dd>' +
+        '<dt>课程 / 学科</dt><dd>' + esc(note.course) + ' / ' + esc(note.subject) + '</dd>' +
+        '<dt>来源</dt><dd>' + esc(note.source) + '</dd>' +
+        '<dt>标签</dt><dd>' + esc((note.tags || []).join('、')) + '</dd>' +
+        '<dt>归档路径</dt><dd class="mono">' + esc(note.rel) + '</dd>' +
+        '</dl>' +
+        '<h3>章节（' + note.sections.length + '）</h3>' + sections +
+        (arrows ? '<h3>关联概念（' + note.arrows.length + '）</h3><ul>' + arrows + '</ul>' : '') +
+        '<h3>思维导图</h3>' + mermaidTree(extractMermaid(note.markdown)) +
+        '<details><summary>查看生成的 Markdown 原文</summary><pre class="light">' + esc(note.markdown) + '</pre></details>';
+    }
+
+    return '<h2>第 3 步 · 结构化 Markdown</h2>' +
+      '<p class="section-note">识别结果不是文字墙：标题层级、重点加粗、箭头关系、思维导图都落在同一篇 Markdown 里。</p>' +
+      '<div class="tabs">' + tabs +
+      '<span style="flex:1"></span>' +
+      '<button class="tab" data-action="view" data-view="render" aria-pressed="' + (state.view === 'render') + '">结构化视图</button>' +
+      '<button class="tab" data-action="view" data-view="source" aria-pressed="' + (state.view === 'source') + '">Markdown 源码</button>' +
+      '</div>' + body + navButtons();
+  }
+
+  function extractMermaid(markdown) {
+    var match = String(markdown || '').match(/```mermaid\n([\s\S]*?)```/);
+    return match ? match[1] : '';
+  }
+
+  // ------------------------------------------------------------------ 步骤 4
+  function renderStep4() {
+    var index = DATA.index;
+    var overview = DATA.overview;
+    function block(item, title) {
+      if (!item) return '<p class="hintline">（本次运行没有产出该文件）</p>';
+      var body = state.view === 'source'
+        ? '<pre class="light">' + esc(item.markdown) + '</pre>'
+        : renderMarkdown(item.markdown);
+      return '<div class="col"><h3>' + esc(title) + '</h3>' +
+        '<p class="hintline mono">' + esc(item.rel) + '</p>' + body + '</div>';
+    }
+    return '<h2>第 4 步 · 课程索引</h2>' +
+      '<p class="section-note">每归档一篇笔记，NoteFlow 都会重建所属课程索引与课程总览；这两页由程序维护，不该手工改。</p>' +
+      '<div class="tabs">' +
+      '<button class="tab" data-action="view" data-view="render" aria-pressed="' + (state.view === 'render') + '">渲染视图</button>' +
+      '<button class="tab" data-action="view" data-view="source" aria-pressed="' + (state.view === 'source') + '">Markdown 源码</button>' +
+      '</div>' +
+      '<div class="row">' + block(index, '课程索引') + block(overview, '课程总览') + '</div>' +
+      '<p class="hintline">vault 里的文件：' + esc(DATA.meta.vault_files.join(' · ')) + '</p>' +
+      navButtons();
+  }
+
+  // ------------------------------------------------------------------ 步骤 5
+  function renderStep5() {
+    var audit = DATA.audit;
+    var rows = audit.links.map(function (link) {
+      return '<tr>' +
+        '<td class="mono">' + esc(link.source_rel) + ':' + link.line + '</td>' +
+        '<td><span class="wl">' + esc(link.raw) + '</span></td>' +
+        '<td>' + (link.kind === 'anchor' ? '页内锚点' : '跨文件') + '</td>' +
+        '<td class="mono">' + esc(link.resolved_to || '—') + '</td>' +
+        '<td>' + (link.resolved
+          ? '<span class="badge badge-ok">可解析</span>'
+          : '<span class="badge badge-danger">悬空</span>') + '</td>' +
+        '</tr>';
+    }).join('');
+
+    var plan = DATA.links.plan_stdout.map(function (line) {
+      return '<div class="line">' + esc(line) + '</div>';
+    }).join('');
+    var planLog = DATA.links.plan_log.map(function (line) {
+      return '<div class="line dim">' + esc(line) + '</div>';
+    }).join('');
+    var refresh = DATA.links.refresh.map(function (item) {
+      return '<li>第 ' + item.run + ' 次 <code>--refresh-links</code>（退出码 ' + item.exit + '）：' + esc(item.log) + '</li>';
+    }).join('');
+
+    return '<h2>第 5 步 · 双链</h2>' +
+      '<p class="section-note">NoteFlow 只在目标真实存在时才写 <code>[[...]]</code>。下面是本次 vault 的逐条链接审计。</p>' +
+      '<p><span class="badge badge-ok">链接 ' + audit.total + ' 条</span> ' +
+      '<span class="badge ' + (audit.dangling === 0 ? 'badge-ok' : 'badge-danger') + '">悬空链接 ' + audit.dangling + ' 条</span></p>' +
+      '<table><thead><tr><th>出处</th><th>链接</th><th>类型</th><th>解析到</th><th>结果</th></tr></thead><tbody>' +
+      rows + '</tbody></table>' +
+      '<div class="row" style="margin-top:16px">' +
+      '<div class="col"><h3>链接方案（python -m src.linker）</h3>' +
+      '<div class="log">' + planLog + plan + '</div>' +
+      '<p class="hintline">本次只有 2 篇笔记，低于冷启动阈值 ' + DATA.badlinks.settings.link_min_notes +
+      ' 篇，所以正文里不注入跨笔记双链——宁可少连，也不造链。</p></div>' +
+      '<div class="col"><h3>刷新幂等（--refresh-links 连跑两次）</h3><ul>' + refresh + '</ul>' +
+      '<p class="hintline">第二次 0 篇变化：重复运行不会把链接改来改去。</p>' +
+      '<p><a href="#badlink" data-action="jump" data-target="badlink">↓ 去看坏链拒绝演示</a></p></div>' +
+      '</div>' + navButtons();
+  }
+
+  // ------------------------------------------------------------------ 步骤 6
+  function renderStep6() {
+    var cards = DATA.cards.map(function (card, idx) {
+      var flipped = !!state.flipped[idx];
+      var answer = card.answer.map(function (line) {
+        var marked = card.highlights.some(function (hl) { return hl && line.indexOf(hl) >= 0; });
+        return '<li' + (marked ? ' class="hl"' : '') + '>' + mdInline(esc(line)) + '</li>';
+      }).join('');
+      return '<button class="flash' + (flipped ? ' flipped' : '') + '" data-action="flip" data-index="' + idx + '">' +
+        '<span class="side">' + (flipped ? '答案' : '问题') + ' · 点击翻转</span>' +
+        '<div class="q">' + esc(flipped ? '「' + card.heading + '」讲了什么？' : card.question) + '</div>' +
+        (flipped
+          ? '<ul style="margin:8px 0 0;padding-left:18px">' + answer + '</ul>'
+          : '<p class="hintline">来自：' + esc(card.note_title) + '</p>') +
+        '<div class="meta">' + esc(card.note_rel) + '</div></button>';
+    }).join('');
+
+    return '<h2>第 6 步 · 复习卡</h2>' +
+      '<p class="section-note">复习卡由本页按固定规则从真实归档产物派生：<b>章节标题做问题，章节正文与重点做答案</b>。' +
+      '它是演示视图，不是模型识别结果，也不是产品内置功能。</p>' +
+      '<div class="cards">' + cards + '</div>' +
+      '<p class="hintline">共 ' + DATA.cards.length + ' 张，覆盖 ' + DATA.notes.length + ' 篇笔记的全部章节。点击卡片翻转。</p>' +
+      navButtons();
+  }
+
+  function renderPanel() {
+    var panel = byId('panel');
+    var html = '';
+    if (state.step === 1) html = renderStep1();
+    else if (state.step === 2) html = renderStep2();
+    else if (state.step === 3) html = renderStep3();
+    else if (state.step === 4) html = renderStep4();
+    else if (state.step === 5) html = renderStep5();
+    else html = renderStep6();
+    panel.innerHTML = html;
+    renderStepper();
+  }
+
+  // ------------------------------------------------------------ 坏链拒绝
+  function isMeaningfulEndpoint(value) {
+    // 与 src/markdown_gen.py is_meaningful_endpoint 同规则的只读移植
+    var text = String(value || '').trim();
+    var length = Array.from(text).length;
+    if (length < 2) return false;
+    if (!/[A-Za-z\u4e00-\u9fff]/.test(text)) return false;
+    if (text.indexOf('$') >= 0 || text.indexOf('\\') >= 0) return false;
+    if (/^[(（]?[A-Za-z]\d*[)）]?$/.test(text)) return false;
+    if (/^(?:[IVXLC]+|[Ⅰ-Ⅻ])$/.test(text)) return false;
+    if (length <= 12 && /[=+×·\/^−]/.test(text)) return false;
+    if (/[A-Za-z]\s*-\s*\d/.test(text)) return false;
+    return true;
+  }
+
+  function validateTarget(raw) {
+    var target = String(raw || '').trim();
+    var stems = DATA.badlinks.vault_stems;
+    var headings = DATA.badlinks.note_headings;
+
+    if (!target) {
+      return { ok: false, rule: 'R0', kind: '空端点', reason: '没有写任何目标，双链不会凭空生成。' };
+    }
+    if (/[\/\\]/.test(target) || target.indexOf('..') >= 0 || /^[A-Za-z]:/.test(target)) {
+      return {
+        ok: false, rule: 'R1', kind: '路径越界',
+        reason: '目标里带路径分隔符或 ..，会指向 vault 之外。链接目标只能是 vault 里真实存在的笔记文件名。'
+      };
+    }
+    if (target.charAt(0) === '#') {
+      var anchor = target.slice(1);
+      var owners = Object.keys(headings).filter(function (stem) {
+        return headings[stem].indexOf(anchor) >= 0;
+      });
+      if (owners.length) {
+        return {
+          ok: true, rule: 'R5', kind: '页内锚点',
+          reason: '命中笔记「' + owners.join('」「') + '」里的标题「' + anchor + '」，页内锚点只在该笔记内有效。'
+        };
+      }
+      return {
+        ok: false, rule: 'R2', kind: '锚点不存在',
+        reason: 'vault 里没有任何笔记包含标题「' + anchor + '」，写进去就是死链。'
+      };
+    }
+    if (!isMeaningfulEndpoint(target)) {
+      return {
+        ok: false, rule: 'R4', kind: '端点无意义',
+        reason: '单字、纯数字、公式片段、罗马数字序号都不是概念，做双链没有意义。'
+      };
+    }
+    if (stems.indexOf(target) >= 0) {
+      return {
+        ok: true, rule: 'R5', kind: '端点存在',
+        reason: 'vault 里存在同名笔记「' + target + '.md」，大小写完全一致，可以安全写入。'
+      };
+    }
+    var lower = target.toLowerCase();
+    var hit = stems.filter(function (stem) { return stem.toLowerCase() === lower; })[0];
+    if (hit) {
+      return {
+        ok: false, rule: 'R3', kind: '大小写不匹配',
+        reason: 'vault 里真实文件名是「' + hit + '.md」，与写法「' + target + '」只差大小写；按原样写入会变成死链。',
+        real: hit
+      };
+    }
+    return {
+      ok: false, rule: 'R2', kind: '端点不存在',
+      reason: 'vault 里没有名为「' + target + '.md」的笔记，写进去就是死链。'
+    };
+  }
+
+  function renderBadLink() {
+    var probes = DATA.badlinks.probes;
+    var buttons = probes.map(function (probe) {
+      return '<button class="btn ghost small" data-action="bad-preset" data-id="' + esc(probe.id) + '">' +
+        esc(probe.kind) + '：<code>[[' + esc(probe.target) + ']]</code></button>';
+    }).join('');
+
+    var rules = [
+      ['R1', '路径越界', '目标含 / \\ .. 或盘符 → 拒绝'],
+      ['R2', '端点不存在', 'vault 里没有同名笔记（或同名标题）→ 拒绝'],
+      ['R3', '大小写不匹配', '只差大小写 → 拒绝按原样写入'],
+      ['R4', '端点无意义', '单字 / 数字 / 公式 / 罗马数字 → 拒绝'],
+      ['R5', '端点存在', '大小写完全一致的真实笔记或标题 → 通过']
+    ].map(function (rule) {
+      return '<tr><td class="num">' + rule[0] + '</td><td>' + esc(rule[1]) + '</td><td>' + esc(rule[2]) + '</td></tr>';
+    }).join('');
+
+    var html = '<div class="tabs">' + buttons + '</div>' +
+      '<p><input type="text" id="bad-input" value="' + esc(state.badInput) + '" placeholder="自己写一个目标，例如 Photosynthesis" aria-label="自定义双链目标"> ' +
+      '<button class="btn small" data-action="bad-check">校验这个目标</button> ' +
+      '<span class="hintline">判定在本地同步完成，不发任何请求。</span></p>' +
+      '<table><thead><tr><th class="num">规则</th><th>类别</th><th>判定条件</th></tr></thead><tbody>' + rules + '</tbody></table>' +
+      '<div id="bad-verdict">' + renderVerdict() + '</div>';
+    byId('badlink-body').innerHTML = html;
+  }
+
+  function renderVerdict() {
+    if (!state.bad) {
+      return '<p class="hintline">点上面任一预设，或自己输入一个目标，看系统怎么判定。</p>';
+    }
+    var result = state.bad.result;
+    var probe = state.bad.probe;
+    var cls = result.ok ? 'accept' : 'reject';
+    var head = result.ok ? '通过：可以安全写入' : '拒绝：不写入这条链接';
+    var html = '<div class="verdict ' + cls + '" data-verdict="' + (result.ok ? 'accept' : 'reject') + '" data-rule="' + esc(result.rule) + '">' +
+      '<h3>' + head + '</h3>' +
+      '<p class="mono">候选链接：<code>[[' + esc(state.bad.target) + ']]</code> · 类别：' + esc(result.kind) +
+      ' · 规则 ' + esc(result.rule) + ' · 判定耗时 ' + state.bad.ms + ' ms</p>' +
+      '<p class="why"><b>原因：</b>' + esc(result.reason) + '</p>';
+
+    if (result.real) {
+      html += '<p class="why"><b>正确写法：</b><code>[[' + esc(result.real) + ']]</code></p>';
+    }
+
+    if (probe) {
+      var backend = probe.backend;
+      html += '<p class="why"><b>后端真实演练（同一端点走 organizer.archive_note）：</b></p>' +
+        '<ul>' +
+        '<li>归档出的「关联概念」行：' + (backend.arrow_lines.length
+          ? '<code>' + esc(backend.arrow_lines.join(' ')) + '</code>'
+          : '（整条关联被跳过，没有写出任何一行）') + '</li>' +
+        '<li>后端是否把这个端点渲染成链接：' + (backend.endpoint_linked ? '是' : '否') + '</li>' +
+        (backend.endpoint_linked
+          ? '<li>注意：后端写出的目标始终是 vault 里的真实文件名，不会按你写的写法落盘。</li>'
+          : '') +
+        (backend.arrow_links.length
+          ? '<li>实际写出的链接：' + backend.arrow_links.map(function (link) {
+            return '<code>' + esc(link.raw) + '</code> → ' +
+              (link.resolved ? '解析到 <span class="mono">' + esc(link.resolved_to) + '</span>' : '<b>悬空</b>');
+          }).join('；') + '</li>'
+          : '') +
+        '<li>演练后 vault 悬空链接：' + backend.audit_dangling + ' 条（共 ' + backend.audit_total + ' 条链接）</li>' +
+        '<li>vault 之外新增文件：' + (backend.outside_vault_files.length ? esc(backend.outside_vault_files.join('、')) : '0 个') + '</li>' +
+        '<li>端点过滤：is_meaningful_endpoint=' + backend.is_meaningful_endpoint +
+        '，normalize_key=<code>' + esc(backend.normalize_key) + '</code></li>' +
+        '</ul>';
+    } else {
+      html += '<p class="hintline">自定义端点没有跑后端演练；上面的规则与 src/linker.py、src/markdown_gen.py 的归一与端点过滤一致，只做只读比对。</p>';
+    }
+
+    var danglingNote = probe ? '（演练后 vault 悬空链接 ' + probe.backend.audit_dangling + ' 条）' : '';
+    html += '<p class="why"><b>结论：</b>' +
+      (result.ok
+        ? '目标真实存在，允许写入；演练中写出的链接能解析到 vault 里的真实文件。'
+        : '拒绝按原样写入，vault 里没有新增任何死链' + danglingNote + '。') +
+      '</p></div>';
+    return html;
+  }
+
+  function runBadCheck(target, probeId) {
+    var started = (window.performance && performance.now) ? performance.now() : Date.now();
+    var result = validateTarget(target);
+    var ended = (window.performance && performance.now) ? performance.now() : Date.now();
+    var probe = null;
+    if (probeId) {
+      probe = DATA.badlinks.probes.filter(function (item) { return item.id === probeId; })[0] || null;
+    }
+    state.bad = {
+      target: target,
+      result: result,
+      probe: probe,
+      ms: Math.max(0, Math.round((ended - started) * 100) / 100)
+    };
+    state.badInput = target;
+    var box = byId('bad-verdict');
+    if (box) { box.innerHTML = renderVerdict(); }
+    var input = byId('bad-input');
+    if (input) { input.value = target; }
+  }
+
+  // ------------------------------------------------------------- 失败态
+  function renderFailures() {
+    var html = DATA.failures.map(function (item) {
+      var evidence = item.evidence;
+      var manifest = evidence.manifest;
+      var failures = evidence.failures.map(function (failure) {
+        return '<li>阶段 <code>' + esc(failure.stage) + '</code> · 第 ' + esc(failure.page) + ' 页 · ' +
+          esc(failure.source) + '：<code>' + esc(failure.error) + '</code></li>';
+      }).join('');
+      var log = evidence.log.map(function (line) { return esc(line); }).join('\n');
+      var extra = '';
+      if (item.extra) {
+        extra = '<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border-strong)">' +
+          '<p><b>' + esc(item.extra.title) + '</b></p>' +
+          '<p class="hintline">' + esc(item.extra.note) + '</p>' +
+          (item.extra.preprocessed
+            ? '<p class="hintline">原始 ' + esc(item.extra.original) + ' → 预处理后 ' + esc(item.extra.preprocessed) + '（退出码 ' + item.extra.exit + '）</p>'
+            : '') +
+          (item.extra.fallback_markdown
+            ? '<details><summary>查看降级产出的「待校对」笔记</summary><pre class="light">' + esc(item.extra.fallback_markdown) + '</pre>' +
+              '<p class="hintline">' + esc(item.extra.stub_note) + '</p></details>'
+            : '') +
+          '</div>';
+      }
+
+      return '<div class="fail" data-failure="' + esc(item.id) + '">' +
+        '<h3>' + esc(item.title) + ' <span class="badge badge-danger">退出码 ' + evidence.exit + '</span></h3>' +
+        '<dl>' +
+        '<dt>怎么触发</dt><dd>' + esc(item.trigger) + '</dd>' +
+        '<dt>中文原因</dt><dd>' + esc(item.reason) + '<div class="msg">' + esc(item.product_message) + '</div></dd>' +
+        '<dt>下一步（出口）</dt><dd>' + esc(item.exit_action) + '</dd>' +
+        '<dt>不丢已完成页</dt><dd>' + esc(item.keep) + '</dd>' +
+        '<dt>真实证据</dt><dd>' +
+        '<details><summary>命令行与日志</summary>' +
+        '<p class="mono" style="font-size:12px">' + esc(evidence.cmd) + '</p>' +
+        '<pre>' + log + '</pre>' +
+        (manifest
+          ? '<p class="hintline">清单：' + esc(manifest.source_file) + ' · 状态 ' + esc(manifest.status) +
+            ' · 成功 ' + manifest.pages_ok + ' / 失败 ' + manifest.pages_failed +
+            ' · 模式 ' + esc(manifest.recognition_mode) + '</p>'
+          : '') +
+        (failures ? '<p class="hintline">failures.jsonl：</p><ul>' + failures + '</ul>' : '') +
+        '<p class="hintline">vault 变化：' + (evidence.vault_unchanged
+          ? '前后一致（' + evidence.vault_after.length + ' 个文件）'
+          : evidence.vault_before.length + ' → ' + evidence.vault_after.length + ' 个文件（新增的都是已成功归档的笔记）') + '</p>' +
+        '</details></dd>' +
+        '</dl>' + extra + '</div>';
+    }).join('');
+    byId('failures-body').innerHTML = html;
+  }
+
+  // ------------------------------------------------------------- 数据来源
+  function renderProvenance() {
+    var meta = DATA.meta;
+    var html = '<dl class="kv">' +
+      '<dt>固定标注</dt><dd><b>' + esc(meta.label) + '</b>（页面顶部常驻）</dd>' +
+      '<dt>主数据命令</dt><dd class="mono">' + esc(meta.demo_cmd) + '（退出码 ' + meta.demo_exit + '）</dd>' +
+      '<dt>基线提交</dt><dd class="mono">' + esc(meta.base_commit) + '</dd>' +
+      '<dt>版本 / 生成时间</dt><dd class="mono">v' + esc(meta.app_version) + ' · ' + esc(meta.generated_at) +
+      ' · Python ' + esc(meta.python) + '</dd>' +
+      '<dt>vault 文件</dt><dd class="mono">' + esc(meta.vault_files.join(' · ')) + '</dd>' +
+      '</dl>' +
+      '<h3 style="margin-top:16px">诚实声明</h3>' +
+      '<ul>' +
+      '<li>页面里的笔记内容来自仓库内置的离线示例（<code>src/offline_samples.py</code>），<b>不是真实模型识别</b>；清单里 <code>recognition_mode=mock</code>、<code>model=offline-sample</code>。</li>' +
+      '<li>样例图是合成图，不是任何人的真实笔记；页面只嵌了缩略图，没有外链图片。</li>' +
+      '<li>当前识别契约不返回置信度，清单写 <code>unsupported</code>，没有用占位数值冒充。</li>' +
+      '<li>第 6 步的复习卡是本页按固定规则从真实产物派生的演示视图，不是产品功能。</li>' +
+      '<li>失败态与坏链演练都在本机真实跑过：断网用本机已关闭端口，模糊与超大文件用本地桩服务/内存上限注入，<b>没有调用任何真实模型，也没有产生费用</b>。</li>' +
+      '<li>坏链判定器只做只读比对，不生成、不改写链接；链接的生成与注入唯一归属 <code>src/linker.py</code> 与 <code>src/markdown_gen.py</code>。</li>' +
+      '</ul>' +
+      '<h3 style="margin-top:16px">未验证项</h3>' +
+      '<ul>' +
+      '<li>Windows 实机（DPAPI、注册表、GUI）不在本环境验证范围内。</li>' +
+      '<li>真实多模态模型调用未验证：本页全部数据来自离线运行。</li>' +
+      '<li>页面在 headless Chromium 上验证；其他浏览器未逐一验证。</li>' +
+      '</ul>';
+    byId('provenance-body').innerHTML = html;
+  }
+
+  // ------------------------------------------------------------- 事件绑定
+  document.addEventListener('click', function (event) {
+    var node = event.target && event.target.closest ? event.target.closest('[data-action]') : null;
+    if (!node) return;
+    var action = node.getAttribute('data-action');
+
+    if (action === 'step') {
+      state.step = Number(node.getAttribute('data-step')) || 1;
+      renderPanel();
+      if (state.step === 2 && state.proc === 'idle') { playProcess(); }
+    } else if (action === 'next') {
+      if (state.step < STEPS.length) { state.step += 1; renderPanel(); }
+      if (state.step === 2 && state.proc === 'idle') { playProcess(); }
+    } else if (action === 'prev') {
+      if (state.step > 1) { state.step -= 1; renderPanel(); }
+    } else if (action === 'import') {
+      state.imported = true;
+      renderPanel();
+    } else if (action === 'replay') {
+      playProcess();
+    } else if (action === 'skip-proc') {
+      finishProcess();
+    } else if (action === 'note') {
+      state.noteIdx = Number(node.getAttribute('data-index')) || 0;
+      renderPanel();
+    } else if (action === 'view') {
+      state.view = node.getAttribute('data-view') === 'source' ? 'source' : 'render';
+      renderPanel();
+    } else if (action === 'flip') {
+      var idx = node.getAttribute('data-index');
+      state.flipped[idx] = !state.flipped[idx];
+      renderPanel();
+    } else if (action === 'bad-preset') {
+      var id = node.getAttribute('data-id');
+      var probe = DATA.badlinks.probes.filter(function (item) { return item.id === id; })[0];
+      if (probe) { runBadCheck(probe.target, probe.id); }
+    } else if (action === 'bad-check') {
+      var input = byId('bad-input');
+      runBadCheck(input ? input.value : '', null);
+    } else if (action === 'jump') {
+      var target = byId(node.getAttribute('data-target'));
+      if (target && target.scrollIntoView) { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      event.preventDefault();
+    }
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
+    if (event.key === 'ArrowRight' && state.step < STEPS.length) { state.step += 1; renderPanel(); }
+    if (event.key === 'ArrowLeft' && state.step > 1) { state.step -= 1; renderPanel(); }
+  });
+
+  byId('app-version').textContent = DATA.meta.app_version;
+  byId('demo-label').textContent = DATA.meta.label;
+  renderPanel();
+  renderBadLink();
+  renderFailures();
+  renderProvenance();
+})();
+</script>
+</body>
+</html>
