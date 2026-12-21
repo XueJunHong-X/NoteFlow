@@ -1,7 +1,8 @@
 NoteFlow v0.3.0 · 第 10 阶段交付 SHA-256 清单
 日期：2026-12-21（Asia/Shanghai）
 分支：release/0.3.0
-最终 commit：60b76f206701d9a29eb75145e48779ff17945108
+最终提交：不锁定 SHA，以本分支远程 HEAD 为准（后续收尾提交会使 HEAD 继续前进）
+清单生成时快照：60b76f206701d9a29eb75145e48779ff17945108（仅作哈希基准，非“最终 commit”）
 main（未动）：87b84c1a5cb99fc42bc89103524aa23f9ff90dff
 最终 bundle：/trae/shared/agv2_b3ed7c6e2cfaf8adc256e587754ddb1149f9c64f/noteflow-v030/release-0.3.0-delivery.bundle
 最终 bundle SHA-256：a4fb0dad147c1f79661e2d1e210f18ce131c01eabcc6bb1d2daea3ec22909bff

@@ -1,0 +1,67 @@
+# NoteFlow Windows 构建工作流
+#
+# 目的：在 GitHub Actions 上真实产出 PyInstaller onedir 安装包 zip，供无 Windows
+# 本机的环境下载验证。只上传 artifact，不创建 Release、不打 tag、不使用 secrets。
+#
+# 构建方式：复用 build.ps1（与本地构建完全同一条命令链），仅通过其现有参数
+# 覆盖产物目录（-DistRoot dist，默认值是本机备赛目录）并跳过其内部 pip 安装
+# （依赖由前置步骤统一安装，便于配合 setup-python 的 pip 缓存）。
+# 产物路径与 build.ps1 一致：<DistRoot>\NoteFlow\NoteFlow.exe（onedir）。
+
+name: Build Windows
+
+on:
+  push:
+    branches: [release/0.3.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows · PyInstaller onedir
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Build (build.ps1, onedir -> dist/NoteFlow)
+        shell: powershell
+        run: .\build.ps1 -SkipInstall -DistRoot dist
+
+      - name: Selftest packaged exe
+        shell: powershell
+        run: |
+          & "dist\NoteFlow\NoteFlow.exe" --selftest
+          if ($LASTEXITCODE -ne 0) { throw "打包版自检失败，退出码 $LASTEXITCODE" }
+
+      - name: Compress onedir output to NoteFlow-v0.3.0-win64.zip
+        shell: powershell
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          Write-Host "VERSION = $version（zip 名固定对应 v0.3.0）"
+          Compress-Archive -Path "dist\NoteFlow" -DestinationPath "NoteFlow-v0.3.0-win64.zip" -Force
+          $size = [math]::Round((Get-Item "NoteFlow-v0.3.0-win64.zip").Length / 1MB, 1)
+          Write-Host "zip 体积: $size MB"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoteFlow-v0.3.0-win64
+          path: NoteFlow-v0.3.0-win64.zip
+          retention-days: 14
+          if-no-files-found: error
