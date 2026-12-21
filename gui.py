@@ -41,11 +41,25 @@ def run_gui() -> int:
     return 0
 
 
+def _make_stdout_tolerant() -> None:
+    """控制台代码页编码不了中文时降级为转义输出，避免自检在打印回显阶段崩溃。
+
+    报告本体始终写入 selftest.json（UTF-8）；这里只影响 console 回显。
+    """
+    out = sys.stdout
+    if out is not None and hasattr(out, "reconfigure"):
+        try:
+            out.reconfigure(errors="backslashreplace")
+        except Exception:
+            pass
+
+
 def run_selftest() -> int:
     """无界面自检：用内置样例走一遍离线全链路，把结果写成 JSON 报告。"""
     from main import process_source
     from src.appconfig import AppConfig
 
+    _make_stdout_tolerant()
     config = AppConfig.load()
     settings = config.to_settings(offline=True)
     settings.output_dir = Path(settings.output_dir) / "selftest"
