@@ -48,6 +48,11 @@ jobs:
 
       - name: Selftest packaged exe
         shell: pwsh
+        # --noconsole exe 把 stdout 接回父进程时默认 cp1252，无法编码自检报告中的
+        # 中文（run 50763339728 的 UnicodeEncodeError）。仅在本步骤强制 UTF-8，
+        # 不改应用代码与本地构建。
+        env:
+          PYTHONIOENCODING: utf-8
         run: |
           & "dist\NoteFlow\NoteFlow.exe" --selftest
           if ($LASTEXITCODE -ne 0) { throw "打包版自检失败，退出码 $LASTEXITCODE" }
