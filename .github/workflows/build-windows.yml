@@ -39,18 +39,21 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install pyinstaller
 
+      # shell 必须用 pwsh：build.ps1 为 UTF-8 无 BOM，Windows PowerShell 5.1
+      # （powershell）会按 ANSI 误读中文导致解析错误；pwsh 默认 UTF-8。
+      # 脚本要求 PowerShell 5+，pwsh 7 满足；本地构建不受影响。
       - name: Build (build.ps1, onedir -> dist/NoteFlow)
-        shell: powershell
+        shell: pwsh
         run: .\build.ps1 -SkipInstall -DistRoot dist
 
       - name: Selftest packaged exe
-        shell: powershell
+        shell: pwsh
         run: |
           & "dist\NoteFlow\NoteFlow.exe" --selftest
           if ($LASTEXITCODE -ne 0) { throw "打包版自检失败，退出码 $LASTEXITCODE" }
 
       - name: Compress onedir output to NoteFlow-v0.3.0-win64.zip
-        shell: powershell
+        shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
           Write-Host "VERSION = $version（zip 名固定对应 v0.3.0）"
