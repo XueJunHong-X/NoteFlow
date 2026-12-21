@@ -30,5 +30,10 @@ a04ca5ccc3845ff182fe17c8d5a006c75bcd2489618d8cfe1a311a0b3ae4f4c0  docs/materials
 a0f9e1bb84fcad0d1054193d12fd00d79dc98b96ed3383458d4d3bd28ea271f8  docs/项目说明.md
 3810ac6d91ac98e4a61c9b091c8befcf76735d3053e229824ed8ab5edb2bac99  README.md
 
-== 待 Windows 打包后填入（当前不编造） ==
-NoteFlow-v0.3.0-win64.zip：体积待定 / SHA-256 待定
+== Windows 安装包（CI 真实构建后回填，非编造） ==
+NoteFlow-v0.3.0-win64.zip：87,565,147 字节（约 83.5 MB）
+SHA-256：25d00cba374fc66f1e32ac470518a4d6a84e3b65cee979e7506525cfc8ce3bbd
+对应 run 50765340616 / artifact 17422381584（名 NoteFlow-v0.3.0-win64）；
+取值方式：下载 artifact 后解开 GitHub 外层 zip 包装，对内层实际的
+NoteFlow-v0.3.0-win64.zip 复算（构建 windows-latest · PyInstaller onedir ·
+--selftest 退出码 0；artifact 保留 14 天，过期后以 run 日志为准）。
