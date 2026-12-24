@@ -69,7 +69,7 @@ def source_id_for(path: Path) -> str:
 
     只用于本地匹配，不写进 vault，避免笔记外发时泄露本机绝对路径。
     """
-    stat = Path(path).stat()
+    stat = storage._extended_path(Path(path)).stat()
     raw = f"{_norm_path(Path(path))}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8")
     return hashlib.sha1(raw).hexdigest()[:16]
 
@@ -102,7 +102,7 @@ def write_manifest(
 ) -> Path | None:
     """原子写清单；失败只记日志，不影响主处理流程。"""
     try:
-        stat = Path(source).stat()
+        stat = storage._extended_path(Path(source)).stat()
         page_items = [
             item if isinstance(item, contracts.PageRecord) else contracts.PageRecord.from_dict(item)
             for item in (pages or [])

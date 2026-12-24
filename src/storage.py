@@ -265,7 +265,7 @@ def atomic_write_json(
 def sha256_file(path: Path, *, chunk_size: int = CHUNK_SIZE) -> str:
     """计算文件内容摘要；读不到文件时抛 OSError，由调用方决定降级方式。"""
     digest = hashlib.sha256()
-    with open(path, "rb") as handle:
+    with open(_extended_path(Path(path)), "rb") as handle:
         for chunk in iter(lambda: handle.read(chunk_size), b""):
             digest.update(chunk)
     return digest.hexdigest()

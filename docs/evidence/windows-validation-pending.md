@@ -19,3 +19,23 @@
 
 待补证据建议：Windows `python -m pytest -q`、`python demo.py --mock`、
 `python gui.py --selftest`、CI 两个 job 的运行 URL 与结果，以及一次真实占用下的写盘恢复/失败截图或日志。
+
+---
+
+## 2026-12-24 v0.3.1 更新
+
+本机（`LAPTOP-UTH23QQL`，Windows，Python 3.12.10，注册表 `LongPathsEnabled=0` 默认状态）已补做：
+- `python -m pytest -q`：`134 passed, 2 skipped`（`pytest-v031-windows.log`）；`python -m unittest discover -s tests`：
+  `Ran 136 tests, OK (skipped=2)`（`unittest-v031-windows.log`）。上述两项不含未跟踪、属于其他命名方案的本地残留 `tests/test_naming.py`。
+- `python gui.py --selftest` 返回 `ok: true`（`gui-selftest-v031-windows.log`）；`python demo.py --mock` 成功 2 页、失败 0 页
+  （`demo-mock-v031-windows.log`）。
+- 路径预算与超长源图片/PDF 链路已在默认 `LongPathsEnabled=0` 下复现并加回归（`tests/test_v031_windows_paths.py`）；
+  设置页右上角版本标签已用真实 Tk `SettingsDialog` 读取确认 `v0.3.1`（包内 `latest.json` 由 `build.ps1` 从同一 `VERSION` 生成）。
+
+仍未在本机完成或仍需注意：
+- `fix/windows-move` 随附的 5 份换机日志（`pytest-windows.log` 等）标注 `git: 10eb3ba` 基线、环境为 `WIN-20230505OQW`；
+  该基线在本机默认 `LongPathsEnabled=0` 下复现出 3 个长路径用例失败（本分支已修复），说明原机器环境掩盖了部分长路径问题。
+- 真实 Obsidian/编辑器/杀软长期占用文件的现场恢复、`windnd` 拖拽与三页签人工点击全流程未在本轮做人工操作；
+  本机已做真实 Tk 根窗口与 `SettingsDialog` 实例化检查（`app_version()=0.3.1`）。
+- 本轮未在本机重跑 PyInstaller 打包与 `scripts/release.ps1` 全量包校验；`latest.json` 的 `version`/`artifact` 生成值已按
+  `VERSION=0.3.1` 复核，且 `build-windows.yml` 的 zip/artifact 名改为按 `VERSION` 动态拼接。

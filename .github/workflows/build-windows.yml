@@ -12,7 +12,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [release/0.3.0]
+    branches: [release/0.3.0, release/0.3.1]
   workflow_dispatch:
 
 permissions:
@@ -57,19 +57,23 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "打包版自检失败，退出码 $($p.ExitCode)" }
           Write-Host "SELFTEST_EXIT=$($p.ExitCode)"
 
-      - name: Compress onedir output to NoteFlow-v0.3.0-win64.zip
+      # zip 名与 artifact 名必须跟 VERSION 一致：包内 build.ps1 生成的 latest.json.artifact
+      # 与 scripts/release.ps1 第 1/2/4 项均按 VERSION 拼出 NoteFlow-v<VERSION>-win64.zip。
+      - name: Compress onedir output to versioned win64 zip
         shell: pwsh
         run: |
-          $version = (Get-Content VERSION -Raw).Trim()
-          Write-Host "VERSION = $version（zip 名固定对应 v0.3.0）"
-          Compress-Archive -Path "dist\NoteFlow" -DestinationPath "NoteFlow-v0.3.0-win64.zip" -Force
-          $size = [math]::Round((Get-Item "NoteFlow-v0.3.0-win64.zip").Length / 1MB, 1)
+          $version = (Get-Content VERSION -Raw).Trim() -replace '^[vV]', ''
+          $zipName = "NoteFlow-v$version-win64.zip"
+          Write-Host "VERSION = $version -> $zipName"
+          Compress-Archive -Path "dist\NoteFlow" -DestinationPath $zipName -Force
+          $size = [math]::Round((Get-Item $zipName).Length / 1MB, 1)
           Write-Host "zip 体积: $size MB"
+          "ZIP_BASE=NoteFlow-v$version-win64" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NoteFlow-v0.3.0-win64
-          path: NoteFlow-v0.3.0-win64.zip
+          name: ${{ env.ZIP_BASE }}
+          path: ${{ env.ZIP_BASE }}.zip
           retention-days: 14
           if-no-files-found: error

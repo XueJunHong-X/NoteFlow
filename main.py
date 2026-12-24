@@ -63,7 +63,7 @@ def _discard(path: Path) -> None:
     # 杀毒软件可能短暂占用刚写入的图片，重试几次再放弃，避免临时文件越积越多
     for _ in range(4):
         try:
-            Path(path).unlink()
+            storage._extended_path(Path(path)).unlink()
             return
         except FileNotFoundError:
             return
@@ -237,7 +237,7 @@ def process_source(
             if source_id:
                 meta["source_id"] = source_id
                 meta["source_file"] = source.name
-                meta["source_size"] = source.stat().st_size
+                meta["source_size"] = storage._extended_path(source).stat().st_size
             if is_document:
                 meta["page"] = page.index
                 if source.suffix.lower() == ".goodnotes":

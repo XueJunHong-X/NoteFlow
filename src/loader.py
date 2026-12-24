@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import logging
@@ -23,6 +24,7 @@ import pymupdf
 from PIL import Image
 
 from config import IMAGE_EXTENSIONS
+from src import storage
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,19 @@ PDF_DPI = 200
 # 课件截图通常是 16:9 左右（1.6-1.8），手机翻拍接近 4:3（1.33）；
 # 两者并存时优先取截图，避免同一页识别两遍
 SCREENSHOT_RATIO_RANGE = (1.45, 2.1)
+
+
+@contextlib.contextmanager
+def _open_pdf(source: Path):
+    """打开 PDF；Windows 超长路径改从扩展路径读字节流，绕开 MuPDF 的 MAX_PATH 限制。"""
+    io_source = storage._extended_path(Path(source))
+    if str(io_source) != str(source):
+        data = io_source.read_bytes()
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            yield doc
+    else:
+        with pymupdf.open(source) as doc:
+            yield doc
 
 
 @dataclass
@@ -93,7 +108,7 @@ class PageStream:
             self._pages = [Page(1, self.source)]
         elif suffix == ".pdf":
             self._kind = "pdf"
-            with pymupdf.open(self.source) as doc:
+            with _open_pdf(self.source) as doc:
                 if doc.page_count == 0:
                     raise ValueError(f"PDF 没有可渲染页面: {self.source.name}")
                 self.total = int(doc.page_count)
@@ -120,7 +135,7 @@ class PageStream:
         matrix = pymupdf.Matrix(zoom, zoom)
         text_pages = 0
         rendered = 0
-        with pymupdf.open(self.source) as doc:
+        with _open_pdf(self.source) as doc:
             for page in doc:
                 index = page.number + 1
                 text = _extract_page_text(page)
@@ -156,11 +171,11 @@ def estimate_pages(source: Path) -> tuple[int, int]:
         if suffix in IMAGE_EXTENSIONS:
             return 1, 1
         if suffix == ".pdf":
-            with pymupdf.open(source) as doc:
+            with _open_pdf(source) as doc:
                 pages = max(int(doc.page_count), 1)
             return pages, pages
         if suffix == GOODNOTES_EXT:
-            with zipfile.ZipFile(source) as archive:
+            with zipfile.ZipFile(storage._extended_path(source)) as archive:
                 attachments = [
                     name
                     for name in archive.namelist()
@@ -235,7 +250,7 @@ def _pdf_pages(
     pages: list[Page] = []
     text_pages = 0
 
-    with pymupdf.open(source) as doc:
+    with _open_pdf(source) as doc:
         if doc.page_count == 0:
             raise ValueError(f"PDF 没有可渲染页面: {source.name}")
 
@@ -335,7 +350,7 @@ def _goodnotes_pages(
     embedded_pdfs: list[tuple[str, Path]] = []
     seen_digest: set[str] = set()
 
-    with zipfile.ZipFile(source) as archive:
+    with zipfile.ZipFile(storage._extended_path(source)) as archive:
         for name in _ordered_image_entries(archive):
             # 一次只读一个附件：大 .goodnotes 不再把全部图片字节同时驻留内存
             data = archive.read(name)

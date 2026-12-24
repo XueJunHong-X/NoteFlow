@@ -51,16 +51,16 @@ NoteFlow 做的不是「转文字」，而是**转成一份结构完整、能直
 
 去 **[Releases](../../releases)** 下载 `NoteFlow-<版本>-win64.zip`。
 
-当前版本：**v0.3.0**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.3.0`）；
+当前版本：**v0.3.1**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.3.1`）；
 README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` / `latest.json`，
 `scripts/release.ps1` 读取它校验 zip 名、包内文件与 README 声明，四处不再各自维护版本号。
 
-**当前版本 v0.3.0**
+**当前版本 v0.3.1**
 
 | 项 | 值 |
 |---|---|
-| 版本源 | `VERSION` = `0.3.0` |
-| Windows 安装包 | `NoteFlow-v0.3.0-win64.zip`（尚未构建发布）；体积与 SHA-256 **待 Windows 打包后填入**，`scripts/release.ps1` 第 2 项会强制核对 |
+| 版本源 | `VERSION` = `0.3.1` |
+| Windows 安装包 | `NoteFlow-v0.3.1-win64.zip`（v0.3.1 尚未打包发布，体积与 SHA-256 待构建后填入；v0.3.0 CI 构建包为 87,565,147 字节，SHA-256 见 `deliverables/SHA256SUMS.txt`） |
 | 离线交互演示包 | `NoteFlow-v0.3.0-demo.zip`（67,337 字节，仅含单文件 `index.html`）SHA-256 `ec23a2d14d0a890387c80cfd45cb8b1ec6fcb3ca6bf559c6210a71ef8be73b56` |
 | 交互演示页（仓库内） | [`docs/demo/index.html`](docs/demo/index.html)（139,460 字节，单文件内联 CSS/JS）SHA-256 `74f926efbd06a77f9d8a58f78696dbf47bf23428742e999f4861fe113c13cb44` |
 | 对比页（仓库内） | [`docs/materials/structured-vs-transcript.html`](docs/materials/structured-vs-transcript.html) SHA-256 `751dfedcbad7c35402c09b2e99afd00e996e2dbef49152db5cde85515fb271a3` |
@@ -99,8 +99,8 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 | 交付物 | 包内结构 | 说明 |
 |---|---|---|
 | 交互演示包 `NoteFlow-v0.3.0-demo.zip` | `index.html`（仅此一个文件，67,337 字节） | 解压后双击 `index.html` 即可；单文件内联 CSS/JS，无外链、无 Key、断网可开 |
-| Windows 安装包 `NoteFlow-v0.3.0-win64.zip`（待 Windows 打包） | `NoteFlow/NoteFlow.exe` + `NoteFlow/_internal/`（运行库、`docs/byok-guide.html` 等）+ `NoteFlow/VERSION.txt` | **必须整个 `NoteFlow` 文件夹一起拷**，不能只拷 exe；体积与 SHA-256 待 Windows 打包后填入 |
-| 源码交付（本仓库 `release/0.3.0`） | 见 [§十 目录结构](#十目录结构) 与 [`docs/`](docs/) | 含离线演示页、截图清单/视频脚本/对比页、证据日志、交付报告与提交清单 |
+| Windows 安装包 `NoteFlow-v0.3.1-win64.zip`（待 v0.3.1 Windows 打包） | `NoteFlow/NoteFlow.exe` + `NoteFlow/_internal/`（运行库、`docs/byok-guide.html` 等）+ `NoteFlow/VERSION.txt` | **必须整个 `NoteFlow` 文件夹一起拷**，不能只拷 exe；包内 `VERSION.txt` 与 `latest.json` 均由 `VERSION` 生成 |
+| 源码交付（本仓库 `release/0.3.1`） | 见 [§十 目录结构](#十目录结构) 与 [`docs/`](docs/) | 含离线演示页、截图清单/视频脚本/对比页、证据日志、交付报告与提交清单 |
 
 ### 用真实识别（需要你自己的 API Key）
 
@@ -247,7 +247,7 @@ python demo.py --max-pages 3                     # 每个文档只跑前 3 页�
 
 体积大是「把图像、PDF、GUI 运行时全塞进一个目录」的必然代价。下表的整目录体积与压缩包体积来自历史版本实测：
 v0.1.2 压缩包 81.1 MiB（85,019,642 字节），v0.1.1 压缩包 81.0 MiB（84,926,042 字节）；
-v0.3.0 尚未构建，体积与 SHA-256 待 Windows 打包后填入。离线交互演示包 `NoteFlow-v0.3.0-demo.zip` 仅 67,337 字节，
+v0.3.0 CI 构建包为 87,565,147 字节（SHA-256 见 `deliverables/SHA256SUMS.txt`），当前版本 v0.3.1 尚未打包发布。离线交互演示包 `NoteFlow-v0.3.0-demo.zip` 仅 67,337 字节，
 因为它只含单文件文本 HTML，不包含 OpenCV/PyMuPDF/numpy/Tk 等桌面运行时。
 
 ---

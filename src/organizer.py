@@ -87,6 +87,18 @@ PATH_TRUNCATE_THRESHOLD = 240
 DOC_NAME_MIN_HEAD = 24
 
 
+def _fit_component(name: str, budget: int) -> str:
+    """把组件名压进精确 budget（保留 6 位哈希尾缀；budget < 19 时也按实长收敛）。"""
+    if len(name) <= budget:
+        return name
+    if budget >= 19:
+        return truncate_filename(name, budget)
+    budget = max(8, budget)
+    fitted = truncate_filename(name, 19)
+    head = fitted[:-7][: max(1, budget - 7)]
+    return f"{head}-{fitted[-6:]}"[:budget]
+
+
 def _course_component(course: str, settings: Settings) -> str:
     """课程目录名：完整路径逼近 240 字符时与索引文件名一起截断。
 
@@ -95,10 +107,10 @@ def _course_component(course: str, settings: Settings) -> str:
     """
     name = sanitize_filename(course or UNCLASSIFIED)
     fixed = len(str(settings.vault_dir)) + 2 + len(" 索引.md")
-    budget = max(DOC_NAME_MIN_HEAD + 7, (PATH_TRUNCATE_THRESHOLD - fixed) // 2)
+    budget = max(8, (PATH_TRUNCATE_THRESHOLD - fixed) // 2)
     if len(name) <= budget:
         return name
-    shortened = truncate_filename(name, budget)
+    shortened = _fit_component(name, budget)
     logger.warning("课程名过长，目录与索引名已截断: %s -> %s", name, shortened)
     return shortened
 
@@ -372,30 +384,31 @@ def build_note_path(
     if len(str(target)) <= PATH_TRUNCATE_THRESHOLD:
         return target, subject, course
 
-    # 先压缩文件名（它由文档名派生），再视情况压缩文档目录，课程目录始终不动
-    prefix_len = len(str(settings.vault_dir.joinpath(*parts))) + 1
-    stem_budget = max(DOC_NAME_MIN_HEAD + 7, PATH_TRUNCATE_THRESHOLD - prefix_len - len(".md"))
-    if len(base) > stem_budget:
-        shortened = truncate_filename(base, stem_budget)
-        logger.warning("文档名过长，文件名已截断: %s -> %s", base, shortened)
-        base = shortened
-        target = settings.vault_dir.joinpath(*parts, f"{base}.md")
-
+    # 先压文档目录（给文件名预留 DOC_NAME_MIN_HEAD + 7 字符），再按目录的最终长度精算文件名预算。
+    # 旧顺序在压缩目录前定文件名预算，两处下限叠加会让深 vault 下的完整路径突破阈值。
     doc_part = sanitize_filename(document_component)
-    if doc_part in parts and len(str(target)) > PATH_TRUNCATE_THRESHOLD:
+    if doc_part in parts and len(doc_part) > DOC_NAME_MIN_HEAD:
         index = max(i for i, part in enumerate(parts) if part == doc_part)
         rest = [part for i, part in enumerate(parts) if i != index]
-        budget = (
+        doc_budget = (
             PATH_TRUNCATE_THRESHOLD
             - len(str(settings.vault_dir.joinpath(*rest)))
             - 2  # 课程→文档、文档→文件两个分隔符
-            - len(base)
+            - (DOC_NAME_MIN_HEAD + 7)
             - len(".md")
         )
-        shortened = truncate_filename(doc_part, max(DOC_NAME_MIN_HEAD + 7, budget))
-        logger.warning("文档名过长，目录已截断: %s -> %s", doc_part, shortened)
-        parts[index] = shortened
-        target = settings.vault_dir.joinpath(*parts, f"{base}.md")
+        if len(doc_part) > doc_budget:
+            shortened = _fit_component(doc_part, doc_budget)
+            logger.warning("文档名过长，目录已截断: %s -> %s", doc_part, shortened)
+            parts[index] = shortened
+
+    prefix_len = len(str(settings.vault_dir.joinpath(*parts))) + 1
+    stem_budget = PATH_TRUNCATE_THRESHOLD - prefix_len - len(".md")
+    if len(base) > stem_budget:
+        shortened = _fit_component(base, stem_budget)
+        logger.warning("文档名过长，文件名已截断: %s -> %s", base, shortened)
+        base = shortened
+    target = settings.vault_dir.joinpath(*parts, f"{base}.md")
 
     return target, subject, course
 
@@ -1087,12 +1100,13 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> RebuildResult:
             settings.failure_log,
         )
     else:
+        detail = f"，明细见 {settings.failure_log}" if failed else ""
         logger.info(
-            "离线重建完成：%d/%d 篇成功（失败 %d 篇，明细见 %s）",
+            "离线重建完成：%d/%d 篇成功（失败 %d 篇%s）",
             len(outputs),
             total,
             failed,
-            settings.failure_log,
+            detail,
         )
 
     if settings.link_enabled and outputs:
