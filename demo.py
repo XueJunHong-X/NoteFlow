@@ -302,6 +302,14 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    # 与 gui.py --selftest 一致：CI Windows runner 默认 cp1252 控制台不能直接编码中文
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="backslashreplace")
+            except Exception:
+                pass
+
     args = _parse_args()
     _check_python()
     _check_dependencies()

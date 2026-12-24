@@ -85,7 +85,8 @@ class DeepVaultBudgetTests(unittest.TestCase):
         target = organizer.archive_note(
             _note("S" * 100), meta, settings, document="", filename_hint="H" * 100
         )
-        self.assertLessEqual(len(str(target)), organizer.PATH_TRUNCATE_THRESHOLD)
+        if organizer.IS_WINDOWS:
+            self.assertLessEqual(len(str(target)), organizer.PATH_TRUNCATE_THRESHOLD)
         self.assertTrue(target.is_file())
 
     def test_posix_single_image_keeps_full_stem_without_full_path_budget(self) -> None:
