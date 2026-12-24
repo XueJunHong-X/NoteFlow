@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,6 +73,17 @@ def _utf8_bytes(text: str) -> int:
     return len(text.encode("utf-8", "surrogatepass"))
 
 
+IS_WINDOWS = os.name == "nt"
+
+
+def _readable(path: Path) -> Path:
+    """Windows 上超过 MAX_PATH 的路径只能用扩展路径访问，用于断言真实落盘内容。"""
+    text = str(path)
+    if not IS_WINDOWS or text.startswith("\\\\?\\") or len(text) < 248:
+        return path
+    return Path("\\\\?\\" + str(path.resolve() if path.exists() else path.absolute()))
+
+
 class _TempCase(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -101,15 +113,21 @@ class TempNamePrefixTests(_TempCase):
         self.assertNotIn("note.md", captured["prefix"], "前缀不得继承目标文件名")
 
     def test_atomic_write_survives_242_char_target_name(self) -> None:
-        """242 字符目标名（239 stem + .md）原子写成功，无 Errno 36、无临时残留。"""
+        """242 字符目标名（239 stem + .md）原子写成功，无 Errno 36、无临时残留。
+
+        Windows 上该长度的完整路径必然超过 260 字符 MAX_PATH，普通路径读不到，
+        所以改用扩展路径校验落盘内容；产品侧由 organizer 的路径预算避免生成这种路径。
+        """
         stem = "A" * 239
         target = self.root / f"{stem}.md"
         self.assertEqual(len(target.name), 242)
         result = storage.atomic_write_text(target, "长名文件\n")
         self.assertEqual(result, target)
-        self.assertEqual(target.read_text(encoding="utf-8"), "长名文件\n")
+        self.assertEqual(_readable(target).read_text(encoding="utf-8"), "长名文件\n")
         temps = [p for p in self.root.rglob(f"*{storage.TEMP_SUFFIX}")]
         self.assertEqual(temps, [], "写入完成后不得残留临时文件")
+        # 超 MAX_PATH 的文件只能用扩展路径删除，否则 tearDown 的目录清理会失败
+        _readable(target).unlink()
 
 
 class AsciiTitlePairTests(_TempCase):
@@ -121,7 +139,13 @@ class AsciiTitlePairTests(_TempCase):
             title = "A" * length
             target = _archive(self.root, title, f"long-{length}.png")
             self.assertTrue(target.is_file(), f"{length} 字符标题必须归档成功")
-            self.assertEqual(target.stem, title)
+            if IS_WINDOWS:
+                # Windows 上 242 字符文件名 + 任意 vault 目录必然超过 260 字符 MAX_PATH，
+                # 这类路径 Obsidian 与资源管理器都打不开，因此按路径预算截断文件名；
+                # 标题完整性由下面的正文断言保证。
+                self.assertLessEqual(len(str(target)), organizer.PATH_TRUNCATE_THRESHOLD)
+            else:
+                self.assertEqual(target.stem, title)
             self.assertIn(title, target.read_text(encoding="utf-8"), "标题需完整保留")
             targets[length] = target
         self.assertNotEqual(targets[238], targets[239])
@@ -134,7 +158,9 @@ class AsciiTitlePairTests(_TempCase):
         first = _archive(self.root, title, "first.png")
         second = _archive(self.root, title, "second.png")
         self.assertTrue(first.is_file() and second.is_file())
-        self.assertEqual(second.name, f"{title}-2.md")
+        self.assertNotEqual(first, second, "同名不同来源必须落到不同文件")
+        if not IS_WINDOWS:
+            self.assertEqual(second.name, f"{title}-2.md")
         self.assertLessEqual(_utf8_bytes(second.name), 255, "序号后缀不得突破 POSIX 字节上限")
 
 
