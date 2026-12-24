@@ -88,6 +88,20 @@ class DeepVaultBudgetTests(unittest.TestCase):
         self.assertLessEqual(len(str(target)), organizer.PATH_TRUNCATE_THRESHOLD)
         self.assertTrue(target.is_file())
 
+    def test_posix_single_image_keeps_full_stem_without_full_path_budget(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = _settings(root)
+            title = "B" * 239
+            meta = {"source": "a.png", "source_type": "image", "course": "高等数学", "subject": "数学"}
+            with mock.patch.object(organizer, "IS_WINDOWS", False):
+                target, _, _ = organizer.build_note_path(
+                    _note(title), meta, settings, document="", filename_hint=title
+                )
+            self.assertEqual(target.stem, title)
+
 
 @unittest.skipUnless(os.name == "nt", "扩展路径绕过 Windows MAX_PATH 的行为仅在 Windows 生效")
 @unittest.skipUnless(HAS_PIPELINE, "缺少 requests / opencv / numpy / Pillow / PyMuPDF，无法跑完整链路")
@@ -129,7 +143,12 @@ class LongSourceFilePipelineTests(unittest.TestCase):
         data = (Path(__file__).resolve().parent / "sample_images" / "sample_note_01.png").read_bytes()
         storage._extended_path(image_path).write_bytes(data)
         self.assertGreater(len(str(image_path)), 300)
-        self.assertFalse(image_path.exists(), "测试前提：普通路径在 LongPathsEnabled=0 下不可达")
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
+            long_paths_enabled = winreg.QueryValueEx(key, "LongPathsEnabled")[0]
+        if not long_paths_enabled:
+            self.assertFalse(image_path.exists(), "LongPathsEnabled=0 下普通路径不可达")
 
         self.assertEqual(storage.sha256_file(image_path), hashlib.sha256(data).hexdigest())
         source_id = manifest.source_id_for(image_path)

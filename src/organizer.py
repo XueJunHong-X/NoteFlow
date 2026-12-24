@@ -82,6 +82,7 @@ def _logical_path(path: Path) -> Path:
         return Path(text[4:])
     return Path(path)
 
+IS_WINDOWS = os.name == "nt"
 # 完整路径超过 240 字符就截断文档名，给 .md 与系统余量留空间
 PATH_TRUNCATE_THRESHOLD = 240
 DOC_NAME_MIN_HEAD = 24
@@ -378,10 +379,10 @@ def build_note_path(
     base = sanitize_filename(filename_hint or str(note.get("title") or "未命名笔记"))
     target = settings.vault_dir.joinpath(*parts, f"{base}.md")
 
-    # 单图笔记（document 为空）同样受完整路径上限约束：Windows 上超过 260 字符的
-    # 路径只能通过扩展路径访问，Obsidian / 资源管理器 / 用户都看不到这篇笔记，
-    # 因此这里对「有没有文档层」一视同仁。
-    if len(str(target)) <= PATH_TRUNCATE_THRESHOLD:
+    # Windows 单图笔记（document 为空）同样受完整路径上限约束：超过 260 字符的路径
+    # Obsidian / 资源管理器 / 用户都看不到；POSIX 没有 260 全路径上限，单图标题只受
+    # 单文件 255 字节上限（sanitize_filename）约束，保持原标题命名不变。
+    if len(str(target)) <= PATH_TRUNCATE_THRESHOLD or (not IS_WINDOWS and not document):
         return target, subject, course
 
     # 先压文档目录（给文件名预留 DOC_NAME_MIN_HEAD + 7 字符），再按目录的最终长度精算文件名预算。

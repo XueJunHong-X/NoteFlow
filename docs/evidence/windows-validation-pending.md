@@ -25,8 +25,8 @@
 ## 2026-12-24 v0.3.1 更新
 
 本机（`LAPTOP-UTH23QQL`，Windows，Python 3.12.10，注册表 `LongPathsEnabled=0` 默认状态）已补做：
-- `python -m pytest -q`：`134 passed, 2 skipped`（`pytest-v031-windows.log`）；`python -m unittest discover -s tests`：
-  `Ran 136 tests, OK (skipped=2)`（`unittest-v031-windows.log`）。上述两项不含未跟踪、属于其他命名方案的本地残留 `tests/test_naming.py`。
+- `python -m pytest -q`：`135 passed, 2 skipped`（`pytest-v031-windows.log`）；`python -m unittest discover -s tests`：
+  `Ran 137 tests, OK (skipped=2)`（`unittest-v031-windows.log`）。上述两项不含未跟踪、属于其他命名方案的本地残留 `tests/test_naming.py`。
 - `python gui.py --selftest` 返回 `ok: true`（`gui-selftest-v031-windows.log`）；`python demo.py --mock` 成功 2 页、失败 0 页
   （`demo-mock-v031-windows.log`）。
 - 路径预算与超长源图片/PDF 链路已在默认 `LongPathsEnabled=0` 下复现并加回归（`tests/test_v031_windows_paths.py`）；
