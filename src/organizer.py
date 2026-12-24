@@ -366,7 +366,10 @@ def build_note_path(
     base = sanitize_filename(filename_hint or str(note.get("title") or "未命名笔记"))
     target = settings.vault_dir.joinpath(*parts, f"{base}.md")
 
-    if not document or len(str(target)) <= PATH_TRUNCATE_THRESHOLD:
+    # 单图笔记（document 为空）同样受完整路径上限约束：Windows 上超过 260 字符的
+    # 路径只能通过扩展路径访问，Obsidian / 资源管理器 / 用户都看不到这篇笔记，
+    # 因此这里对「有没有文档层」一视同仁。
+    if len(str(target)) <= PATH_TRUNCATE_THRESHOLD:
         return target, subject, course
 
     # 先压缩文件名（它由文档名派生），再视情况压缩文档目录，课程目录始终不动

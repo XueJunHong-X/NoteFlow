@@ -32,6 +32,9 @@ TEMP_SUFFIX = ".tmp"
 # `.{name}.` 前缀再加 mkstemp 随机段会超过 POSIX 255 字节 / Windows 255 UTF-16 上限。
 TEMP_PREFIX = ".nf-"
 CHUNK_SIZE = 1 << 20
+# Windows MAX_PATH 为 260；留出 ".tmp" 临时名与目录分隔符余量后，超过这个长度的
+# 完整路径才改用 ``\\?\`` 扩展路径落盘。
+MAX_PATH_SAFE = 240
 
 
 @dataclass(frozen=True)
@@ -130,21 +133,39 @@ def configure_write_retries_from_settings(settings: Any) -> WriteRetryPolicy:
 
 
 def _replace_with_retry(temp: Path, target: Path, policy: WriteRetryPolicy) -> None:
-    """只重试替换阶段的 PermissionError；写临时文件/fsync 错误不在这里重试。"""
+    """只重试替换阶段的可恢复错误；写临时文件/fsync 错误不在这里重试。
+
+    Windows 上多个线程同时替换同一个目标时，目标会短暂处于「替换中 / 删除挂起」
+    状态，`os.replace` 会抛 ERROR_ACCESS_DENIED(5) 或 ERROR_FILE_NOT_FOUND(2)。
+    临时文件还在就说明这是瞬时状态，按同一套退避策略重试；临时文件不在了
+    才是真的丢了输入，直接抛出。
+    """
     attempts = policy.retries + 1
     for attempt in range(attempts):
         try:
             os.replace(temp, target)
             return
-        except PermissionError as exc:
+        except (PermissionError, FileNotFoundError) as exc:
+            if isinstance(exc, FileNotFoundError) and not temp.exists():
+                raise
             if attempt >= policy.retries:
+                readable = _human_path(target)
+                message = (
+                    f"重试 {attempts} 次后仍无法替换：{readable}。"
+                    "请关闭占用该文件的程序后重试；原文件未被替换，本次写入未完成。"
+                    f"原始错误：{exc}"
+                )
+                if isinstance(exc, FileNotFoundError):
+                    raise FileNotFoundError(
+                        getattr(exc, "errno", None) or 2,
+                        "目标文件在并发替换中反复消失，可能被其他程序或同步盘移动："
+                        + message,
+                        readable,
+                    ) from exc
                 raise PermissionError(
                     getattr(exc, "errno", None) or 13,
-                    "文件可能正被 Obsidian、Markdown 编辑器或杀毒软件占用，"
-                    f"重试 {attempts} 次后仍无法替换：{target}。"
-                    "请关闭占用该文件的程序后重试；原文件未被替换，本次写入未完成。"
-                    f"原始错误：{exc}",
-                    str(target),
+                    "文件可能正被 Obsidian、Markdown 编辑器或杀毒软件占用，" + message,
+                    readable,
                 ) from exc
             delay = policy.delay(attempt)
             logger.warning(
@@ -157,6 +178,38 @@ def _replace_with_retry(temp: Path, target: Path, policy: WriteRetryPolicy) -> N
             )
             if delay > 0:
                 time.sleep(delay)
+
+
+def _extended_path(path: Path) -> Path:
+    """Windows 下把超长路径转成 ``\\\\?\\`` 扩展形式，绕过 260 字符 MAX_PATH 限制。
+
+    只在路径真的超过 ``MAX_PATH_SAFE`` 时才转换：普通路径保持原样，
+    调用方看到的返回值、日志与错误提示仍是最初传入的路径。
+    """
+    if os.name != "nt":
+        return Path(path)
+    text = str(path)
+    if text.startswith("\\\\?\\"):
+        return Path(text)
+    try:
+        absolute = str(Path(path).resolve())
+    except OSError:
+        absolute = str(Path(path).absolute())
+    if len(absolute) <= MAX_PATH_SAFE:
+        return Path(path)
+    if absolute.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + absolute[2:])
+    return Path("\\\\?\\" + absolute)
+
+
+def _human_path(path: Path) -> str:
+    """去掉扩展前缀，错误提示里给用户可读的普通路径。"""
+    text = str(path)
+    if text.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + text[8:]
+    if text.startswith("\\\\?\\"):
+        return text[4:]
+    return text
 
 
 def atomic_write_text(
@@ -173,7 +226,8 @@ def atomic_write_text(
     retry_policy 只控制 os.replace 的 PermissionError；默认使用进程级配置。
     """
     target = Path(path)
-    parent = target.parent
+    io_target = _extended_path(target)
+    parent = io_target.parent
     parent.mkdir(parents=True, exist_ok=True)
     policy = get_write_retry_policy() if retry_policy is None else retry_policy
     fd, temp_name = tempfile.mkstemp(prefix=TEMP_PREFIX, suffix=TEMP_SUFFIX, dir=str(parent))
@@ -183,7 +237,7 @@ def atomic_write_text(
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        _replace_with_retry(temp, target, policy)
+        _replace_with_retry(temp, io_target, policy)
     except BaseException:  # 含 KeyboardInterrupt：中断也不能留下半截文件
         try:
             os.close(fd)  # fdopen 之前失败时 fd 还开着；已关闭时这里只会抛 OSError

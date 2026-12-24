@@ -1,0 +1,41 @@
+﻿NoteFlow Windows --rebuild-vault 双场景
+时间: 2026-12-24 20:55:53
+
+
+[场景 A] notes 为空
+python.exe : 20:55:54 [WARNING] src.organizer: 未找到可重建的笔记：C:\Users\ADMINI~1\AppData\Local\Temp\nf-empty-bb9c9055\notes 下
+没有 Markdown 文件，请先导入并生成笔记
+所在位置 行:15 字符: 5108
++ ... ding utf8; (& $vp main.py --rebuild-vault --output-dir $root 2>&1) |  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (20:55:54 [WARNI...wn 文件，请先导入并生成笔记:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+20:55:54 [ERROR] noteflow: 未找到可重建的笔记：C:\Users\ADMINI~1\AppData\Local\Temp\nf-empty-bb9c9055\notes 中没有 Markdown 文件。请先导入并
+生成笔记，再执行 --rebuild-vault。
+exit_code=3
+
+[场景 B] notes 内 2 篇
+python.exe : 20:55:56 [INFO] src.linker: vault 笔记数 1 少于冷启动阈值 3，本次不生成跨笔记链接
+所在位置 行:15 字符: 5647
++ ... ding utf8; (& $vp main.py --rebuild-vault --output-dir $root2 2>&1) | ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (20:55:56 [INFO]...阈值 3，本次不生成跨笔记链接:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+20:55:56 [INFO] src.organizer: 笔记已归档: C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\vault\未分类\Biology - Photosyn
+thesis.md（课程: 未分类，学科标签: 未分类）
+20:55:56 [INFO] src.organizer: 课程索引已更新: C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\vault\未分类\未分类 索引.md（1 篇）
+20:55:56 [INFO] src.organizer: 课程总览已更新: C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\vault\课程总览.md（1 门课程）
+20:55:56 [INFO] src.linker: vault 笔记数 2 少于冷启动阈值 3，本次不生成跨笔记链接
+20:55:56 [INFO] src.organizer: 笔记已归档: C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\vault\未分类\Calculus - Limits.
+md（课程: 未分类，学科标签: 未分类）
+20:55:56 [INFO] src.organizer: 课程索引已更新: C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\vault\未分类\未分类 索引.md（2 篇）
+20:55:56 [INFO] src.organizer: 课程总览已更新: C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\vault\课程总览.md（1 门课程）
+20:55:56 [INFO] src.organizer: 离线重建完成：2/2 篇成功（失败 0 篇，明细见 C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\failures.
+jsonl）
+20:55:56 [INFO] src.linker: vault 笔记数 2 少于冷启动阈值 3，本次不生成跨笔记链接
+20:55:56 [INFO] src.linker: vault 笔记数 2 少于冷启动阈值 3，本次不生成跨笔记链接
+20:55:56 [INFO] src.organizer: 双链全量刷新完成：2/2 篇有变化
+20:55:56 [INFO] noteflow: 重建完成：2/2 篇笔记已归档到 C:\Users\ADMINI~1\AppData\Local\Temp\nf-two-b6dae789\vault
+exit_code=0
