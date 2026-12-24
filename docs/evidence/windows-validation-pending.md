@@ -34,7 +34,13 @@
 
 仍未在本机完成或仍需注意：
 - `fix/windows-move` 随附的 5 份换机日志（`pytest-windows.log` 等）标注 `git: 10eb3ba` 基线、环境为 `WIN-20230505OQW`；
-  该基线在本机默认 `LongPathsEnabled=0` 下复现出 3 个长路径用例失败（本分支已修复），说明原机器环境掩盖了部分长路径问题。
+  该基线在本机默认 `LongPathsEnabled=0` 下复现出 3 个长路径用例失败（本分支已修复）。
+
+  **2026-12-24 订正**：此前把上述失败归因为「原机器环境掩盖了长路径问题」是错的。本机注册表
+  `LongPathsEnabled=0x0`（默认关闭）、`core.longpaths` 未设置、293 字符普通路径探针
+  `FileNotFoundError winerror=3` 复现，与记录日志时是同一台机、同一开关状态——差异来自基线代码本身，
+  不是开关差异。核验方法见 `NoteFlow-v0.3.1-本机复测报告-2026-12-24.md` §2，回归用例为
+  `tests/test_v031_windows_paths.py`（6 passed，含 >300 字符源图 / >280 字符源 PDF）。
 - 真实 Obsidian/编辑器/杀软长期占用文件的现场恢复、`windnd` 拖拽与三页签人工点击全流程未在本轮做人工操作；
   本机已做真实 Tk 根窗口与 `SettingsDialog` 实例化检查（`app_version()=0.3.1`）。
 - 本轮未在本机重跑 PyInstaller 打包与 `scripts/release.ps1` 全量包校验；`latest.json` 的 `version`/`artifact` 生成值已按
