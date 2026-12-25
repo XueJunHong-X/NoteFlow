@@ -1,0 +1,14 @@
+01:12:46 [INFO] noteflow: 开始处理: sample_note_01.png 第 1 页
+01:12:46 [INFO] src.preprocessor: 倾斜矫正 3.10° (sample_note_01.png)
+01:12:46 [INFO] src.preprocessor: 预处理完成: sample_note_01.png -> <tmp>/noteflow-p0-cli/output/preprocessed/sample_note_01/sample_note_01.jpg
+01:12:46 [INFO] src.recognizer: 使用内置示例识别结果: sample_note_01.jpg
+01:12:46 [INFO] src.organizer: 笔记已归档: <tmp>/noteflow-p0-cli/vault/未分类/Biology - Photosynthesis.md（课程: 未分类，学科标签: 未分类）
+01:12:46 [INFO] src.organizer: 课程索引已更新: <tmp>/noteflow-p0-cli/vault/未分类/未分类 索引.md（1 篇）
+01:12:46 [INFO] src.organizer: 课程总览已更新: <tmp>/noteflow-p0-cli/vault/课程总览.md（1 门课程）
+01:12:46 [INFO] noteflow: 处理完成: sample_note_01.png 第 1 页 -> <tmp>/noteflow-p0-cli/vault/未分类/Biology - Photosynthesis.md
+01:12:46 [INFO] noteflow: 本次共处理 1 个文件，失败 0 个，跳过 0 个
+01:12:47 [INFO] noteflow: 已处理完成且内容未变（sha256 一致），跳过: sample_note_01.png
+01:12:47 [INFO] noteflow: 本次共处理 0 个文件，失败 0 个，跳过 1 个
+CLI_RUN1_EXIT=0
+CLI_RUN2_DEDUP_EXIT=0
+CLI_MOCK_MANIFEST=PASS unsupported offline-sample 0.3.0

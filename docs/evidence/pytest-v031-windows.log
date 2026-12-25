@@ -1,0 +1,12 @@
+NoteFlow v0.3.1 Windows 验证证据
+时间: 2026-12-24 06:29:04
+主机: LAPTOP-UTH23QQL  Python: Python 3.12.10
+分支: release/0.3.1 (v0.3.1)
+LongPathsEnabled: 0
+
+................................................................ss...... [ 52%]
+.................................................................        [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_v02_stage5.py:208: 需要 POSIX 权限语义且非 root
+SKIPPED [1] tests\test_v02_stage5.py:256: 需要 POSIX 权限语义且非 root
+135 passed, 2 skipped in 7.68s

@@ -1,0 +1,29 @@
+COMMAND: main.py --once --mock (two consecutive runs)
+STARTED: 2026-12-21T01:59:22+08:00
+=== RUN 1 ===
+01:59:23 [INFO] noteflow: 开始处理: in.png 第 1 页
+01:59:23 [INFO] src.preprocessor: 倾斜矫正 3.10° (in.png)
+01:59:23 [INFO] src.preprocessor: 预处理完成: in.png -> /tmp/noteflow-stage5-cli/out/preprocessed/in/in.jpg
+01:59:23 [INFO] src.recognizer: 使用 mock 识别结果: in.jpg
+01:59:23 [INFO] src.linker: vault 笔记数 1 少于冷启动阈值 3，本次不生成跨笔记链接
+01:59:23 [INFO] src.organizer: 笔记已归档: /tmp/noteflow-stage5-cli/vault/in/in（离线示例）.md（课程: in，学科标签: 未分类）
+01:59:23 [INFO] src.organizer: 课程索引已更新: /tmp/noteflow-stage5-cli/vault/in/in 索引.md（1 篇）
+01:59:23 [INFO] src.organizer: 课程总览已更新: /tmp/noteflow-stage5-cli/vault/课程总览.md（1 门课程）
+01:59:23 [INFO] noteflow: 处理完成: in.png 第 1 页 -> /tmp/noteflow-stage5-cli/vault/in/in（离线示例）.md
+01:59:23 [INFO] noteflow: 本次共处理 1 个文件，失败 0 个，跳过 0 个
+RUN1_EXIT=0
+=== MANIFEST ===
+{'source_file': 'in.png', 'status': 'done', 'source_sha256': '7a29ac6e9454705732369de765354a7edd8066e697bf9d61d7a9d615f05e4715', 'pages_ok': 1, 'pages_failed': 0, 'recognition_mode': 'mock', 'app_version': '0.3.0'}
+pages_conf ['unsupported']
+=== VAULT SHA256 AFTER RUN1 ===
+34bac34d1fe7156f1245c167d5de91011eba54a18c083f5fcac994f801efbe84  /tmp/noteflow-stage5-cli/vault/in/in（离线示例）.md
+6ff0713713c1592d7d4be04f44c19378598f5e1fc1fbe89a7390d83bde899530  /tmp/noteflow-stage5-cli/vault/课程总览.md
+bd2c37dc05e7f4b82303d5d817bdf8a069aa8cd3b960a07b475b5b039868472f  /tmp/noteflow-stage5-cli/vault/in/in 索引.md
+=== RUN 2 ===
+01:59:23 [INFO] noteflow: 已处理完成且内容未变（sha256 一致），跳过: in.png
+01:59:23 [INFO] noteflow: 本次共处理 0 个文件，失败 0 个，跳过 1 个
+RUN2_EXIT=0
+DEDUPE_VAULT_UNCHANGED=PASS
+=== MANIFESTS COUNT ===
+1
+FINISHED: 2026-12-21T01:59:24+08:00

@@ -1,0 +1,14 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.12.9, pytest-9.2.0, pluggy-1.7.0 -- D:\Trea\Trea learning\05_Project\NoteFlow\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\Trea\Trea learning\05_Project\NoteFlow
+collecting ... collected 6 items
+
+tests/test_v031_windows_paths.py::DeepVaultBudgetTests::test_document_note_and_index_stay_within_budget_and_plain_path_accessible PASSED [ 16%]
+tests/test_v031_windows_paths.py::DeepVaultBudgetTests::test_posix_single_image_keeps_full_stem_without_full_path_budget PASSED [ 33%]
+tests/test_v031_windows_paths.py::DeepVaultBudgetTests::test_single_image_note_in_deep_vault_stays_within_budget PASSED [ 50%]
+tests/test_v031_windows_paths.py::LongSourceFilePipelineTests::test_over_280_char_pdf_source_completes_with_manifest_and_digest PASSED [ 66%]
+tests/test_v031_windows_paths.py::LongSourceFilePipelineTests::test_over_300_char_image_source_completes_with_manifest_and_digest PASSED [ 83%]
+tests/test_v031_windows_paths.py::RebuildLogMessageTests::test_zero_failure_rebuild_does_not_reference_missing_failures_log PASSED [100%]
+
+============================== 6 passed in 4.14s ==============================

@@ -1,0 +1,21 @@
+=== EMPTY INPUT ===
+01:12:56 [WARNING] src.organizer: 未找到可重建的笔记：<tmp>/noteflow-p0-rebuild/empty 下没有 Markdown 文件，请先导入并生成笔记
+01:12:56 [ERROR] noteflow: 未找到可重建的笔记：<tmp>/noteflow-p0-rebuild/empty 中没有 Markdown 文件。请先导入并生成笔记，再执行 --rebuild-vault。
+EMPTY_EXIT=3
+=== TWO NOTES ===
+01:12:57 [INFO] src.organizer: 笔记已归档: <tmp>/noteflow-p0-rebuild/vault-two/未分类/a.md（课程: 未分类，学科标签: 未分类）
+01:12:57 [INFO] src.organizer: 课程索引已更新: <tmp>/noteflow-p0-rebuild/vault-two/未分类/未分类 索引.md（1 篇）
+01:12:57 [INFO] src.organizer: 课程总览已更新: <tmp>/noteflow-p0-rebuild/vault-two/课程总览.md（1 门课程）
+01:12:57 [INFO] src.organizer: 笔记已归档: <tmp>/noteflow-p0-rebuild/vault-two/未分类/b.md（课程: 未分类，学科标签: 未分类）
+01:12:57 [INFO] src.organizer: 课程索引已更新: <tmp>/noteflow-p0-rebuild/vault-two/未分类/未分类 索引.md（2 篇）
+01:12:57 [INFO] src.organizer: 课程总览已更新: <tmp>/noteflow-p0-rebuild/vault-two/课程总览.md（1 门课程）
+01:12:57 [INFO] src.organizer: 离线重建完成：2/2 篇成功（失败 0 篇，明细见 <tmp>/noteflow-p0-rebuild/output/failures.jsonl）
+01:12:57 [INFO] noteflow: 重建完成：2/2 篇笔记已归档到 <tmp>/noteflow-p0-rebuild/vault-two
+TWO_EXIT=0
+=== ALL FAILED (injected archive_note OSError) ===
+01:12:57 [ERROR] src.organizer: 重建失败 a.md: 模拟全部归档失败
+01:12:57 [ERROR] src.organizer: 重建失败 b.md: 模拟全部归档失败
+01:12:57 [ERROR] src.organizer: 离线重建全部失败：0/2 篇成功（失败 2 篇，明细见 <tmp>/noteflow-p0-rebuild/output/failures.jsonl）
+01:12:57 [ERROR] noteflow: 重建全部失败：0/2 篇成功（失败 2 篇）。请查看失败明细：<tmp>/noteflow-p0-rebuild/output/failures.jsonl
+ALL_FAILED_EXIT=1
+REBUILD_SCENARIOS=PASS

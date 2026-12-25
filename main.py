@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from config import DOCUMENT_EXTENSIONS, Settings, setup_logging
-from src import failure_log, loader, manifest, onedrive, organizer, preprocessor, recognizer
+from src import contracts, failure_log, loader, manifest, onedrive, organizer, preprocessor, recognizer, storage
 from src.watcher import FolderWatcher
 
 logger = logging.getLogger("noteflow")
@@ -63,7 +63,7 @@ def _discard(path: Path) -> None:
     # 杀毒软件可能短暂占用刚写入的图片，重试几次再放弃，避免临时文件越积越多
     for _ in range(4):
         try:
-            Path(path).unlink()
+            storage._extended_path(Path(path)).unlink()
             return
         except FileNotFoundError:
             return
@@ -139,6 +139,7 @@ def process_source(
     max_pages: int = 0,
     progress=None,
     should_cancel=None,
+    status_out: dict[str, str] | None = None,
 ) -> list[Path]:
     """处理一个输入文件：拆页 → 预处理/取文字 → 识别 → 归档进 vault → 更新索引。
 
@@ -147,15 +148,23 @@ def process_source(
     progress / should_cancel 是给桌面端用的可选回调，默认 None 时行为与之前完全一致：
     - progress(source, page_index, total_pages, stage, error=None)
       stage 取值 start / ok / failed；
-    - should_cancel() 返回 True 时在页与页之间停止，已完成的页照常保留。
+    - should_cancel() 返回 True 时在页与页之间停止，已完成的页照常保留；
+    - status_out 可选：回填本次清单状态（done / partial / failed / dry_run），
+      供批处理区分「部分失败」与「全部失败」，不改变原有返回值。
     """
     source = Path(source)
     started_at = datetime.now().isoformat(timespec="seconds")
     source_type = SOURCE_TYPES.get(source.suffix.lower(), "image")
+    page_model = "offline-sample" if mock else settings.model
     try:
         source_id = manifest.source_id_for(source)
     except OSError:
         source_id = ""
+    # 内容摘要写入清单：重跑时按「同一文件内容」判重，路径指纹继续保留做旧数据兼容
+    try:
+        source_sha256 = storage.sha256_file(source)
+    except OSError:
+        source_sha256 = ""
 
     try:
         pages = loader.PageStream(
@@ -178,10 +187,12 @@ def process_source(
                 pages_total=0,
                 pages_ok=0,
                 pages_failed=1,
-                status="failed",
+                status=contracts.STATUS_FAILED,
                 started_at=started_at,
                 vault_dir=str(settings.vault_dir),
                 notes=[],
+                source_sha256=source_sha256,
+                model=page_model,
             )
         raise
     total = pages.total
@@ -193,6 +204,7 @@ def process_source(
     is_document = source.suffix.lower() in DOCUMENT_EXTENSIONS
     preprocess_dir = settings.preprocessed_dir / source.stem
     outputs: list[Path] = []
+    page_records: list[contracts.PageRecord] = []
     failed = 0
     processed_pages = 0
 
@@ -225,7 +237,7 @@ def process_source(
             if source_id:
                 meta["source_id"] = source_id
                 meta["source_file"] = source.name
-                meta["source_size"] = source.stat().st_size
+                meta["source_size"] = storage._extended_path(source).stat().st_size
             if is_document:
                 meta["page"] = page.index
                 if source.suffix.lower() == ".goodnotes":
@@ -239,12 +251,20 @@ def process_source(
                 filename_hint=f"{source.stem}-p{page.index:03d}" if is_document else None,
             )
             outputs.append(output)
+            page_records.append(
+                contracts.PageRecord(index=page.index, note=str(output), model=page_model)
+            )
             page_ok = True
             if progress is not None:
                 progress(source, page.index, total, "ok")
             logger.info("处理完成: %s 第 %s 页 -> %s", source.name, page.index, output)
         except Exception as exc:  # 单页失败继续处理后续页面
             failed += 1
+            page_records.append(
+                contracts.PageRecord(
+                    index=page.index, status=contracts.STATUS_FAILED, model=page_model
+                )
+            )
             _record_failure(settings, source, page.index, stage, exc)
             logger.error("%s 第 %s 页处理失败: %s", source.name, page.index, exc)
             if progress is not None:
@@ -294,17 +314,22 @@ def process_source(
     finally:
         if pool is not None:
             pool.shutdown(wait=True)
+        notes = [str(path) for path in outputs if Path(path).suffix.lower() == ".md"]
+        pages_ok = max(0, processed_pages - failed)
+        if dry_run:
+            status = contracts.STATUS_DRY_RUN
+        elif processed_pages > 0 and pages_ok == 0:
+            # 已经处理过页面但无一成功：这是 failed，不是「部分成功」
+            status = contracts.STATUS_FAILED
+        elif failed or pages_ok < pages.total or processed_pages < pages.total:
+            status = contracts.STATUS_PARTIAL
+        elif not notes:
+            status = contracts.STATUS_FAILED
+        else:
+            status = contracts.STATUS_DONE
+        if status_out is not None:
+            status_out["status"] = status
         if source_id:
-            notes = [str(path) for path in outputs if Path(path).suffix.lower() == ".md"]
-            pages_ok = max(0, processed_pages - failed)
-            if dry_run:
-                status = "dry_run"
-            elif failed or pages_ok < pages.total or processed_pages < pages.total:
-                status = "partial"
-            elif not notes:
-                status = "failed"
-            else:
-                status = "complete"
             manifest.write_manifest(
                 settings.output_dir,
                 source,
@@ -318,6 +343,9 @@ def process_source(
                 started_at=started_at,
                 vault_dir=str(settings.vault_dir),
                 notes=notes,
+                source_sha256=source_sha256,
+                pages=page_records,
+                model=page_model,
             )
 
     if is_document:
@@ -338,14 +366,32 @@ def _run_once(settings: Settings, mock: bool, dry_run: bool, max_pages: int) -> 
         return 0
 
     failed = 0
+    skipped = 0
     for source in sources:
+        # 入口按内容摘要去重：同一文件没变且上次已完成，就不再重复识别（也不重复计费）
+        if manifest.already_done(settings.output_dir, source):
+            skipped += 1
+            logger.info("已处理完成且内容未变（sha256 一致），跳过: %s", source.name)
+            continue
         try:
-            process_source(source, settings, mock=mock, dry_run=dry_run, max_pages=max_pages)
+            outcome: dict[str, str] = {}
+            process_source(
+                source,
+                settings,
+                mock=mock,
+                dry_run=dry_run,
+                max_pages=max_pages,
+                status_out=outcome,
+            )
+            if outcome.get("status") == contracts.STATUS_FAILED:
+                # 页级全部失败不会抛异常，必须按清单状态计入失败数，批处理才能返回非 0
+                failed += 1
+                logger.error("处理失败 %s: 全部页面均未成功", source.name)
         except Exception as exc:  # 单个文件失败继续处理其余文件（失败已由 process_source 留痕）
             failed += 1
             logger.error("处理失败 %s: %s", source.name, exc)
 
-    logger.info("本次共处理 %d 个文件，失败 %d 个", len(sources) - failed, failed)
+    logger.info("本次共处理 %d 个文件，失败 %d 个，跳过 %d 个", len(sources) - failed - skipped, failed, skipped)
     return 1 if failed else 0
 
 
@@ -389,6 +435,7 @@ def main() -> int:
     args = _parse_args()
 
     settings = Settings.from_env()
+    storage.configure_write_retries_from_settings(settings)
     if args.watch_dir:
         settings.watch_dir = args.watch_dir.expanduser()
     if args.output_dir:
@@ -436,7 +483,29 @@ def main() -> int:
         except FileNotFoundError as exc:
             logger.error("%s", exc)
             return 2
-        logger.info("重建完成：%d 篇笔记已归档到 %s", len(outputs), settings.vault_dir)
+        if outputs.empty_input:
+            logger.error(
+                "未找到可重建的笔记：%s 中没有 Markdown 文件。请先导入并生成笔记，再执行 --rebuild-vault。",
+                source_notes,
+            )
+            return 3
+        if outputs.all_failed:
+            logger.error(
+                "重建全部失败：0/%d 篇成功（失败 %d 篇）。请查看失败明细：%s",
+                outputs.total,
+                outputs.failed,
+                settings.failure_log,
+            )
+            return 1
+        if outputs.failed:
+            logger.warning(
+                "重建部分完成：%d/%d 篇成功，%d 篇失败；失败明细：%s",
+                outputs.updated,
+                outputs.total,
+                outputs.failed,
+                settings.failure_log,
+            )
+        logger.info("重建完成：%d/%d 篇笔记已归档到 %s", outputs.updated, outputs.total, settings.vault_dir)
         return 0
 
     if args.refresh_links:

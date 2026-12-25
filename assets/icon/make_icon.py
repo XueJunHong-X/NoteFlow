@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+import os
 import shutil
 from pathlib import Path
 
@@ -175,11 +176,16 @@ ico_sizes = [(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (24, 24), (16
 ico_path = OUT_DIR / "NoteFlow.ico"
 final.save(ico_path, format="ICO", sizes=ico_sizes)
 
-exe_dir = Path(r"D:\NoteFlow-Demo\app\NoteFlow")
+# 可选：设置 NOTEFLOW_DEPLOY_ICON_DIR=<NoteFlow.exe 所在目录> 才复制到部署目录。
+deploy_dir = (os.getenv("NOTEFLOW_DEPLOY_ICON_DIR") or "").strip()
 deployed = None
-if exe_dir.is_dir():
-    deployed = exe_dir / "NoteFlow.ico"
-    shutil.copyfile(ico_path, deployed)
+if deploy_dir:
+    exe_dir = Path(deploy_dir).expanduser()
+    if exe_dir.is_dir():
+        deployed = exe_dir / "NoteFlow.ico"
+        shutil.copyfile(ico_path, deployed)
+    else:
+        print("copy: 跳过（部署目录不存在）:", exe_dir)
 
 print("PNG :", png_path, png_path.stat().st_size, "B")
 print("ICO :", ico_path, ico_path.stat().st_size, "B")

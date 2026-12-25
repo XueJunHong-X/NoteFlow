@@ -29,6 +29,10 @@ ILLEGAL_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 # Windows 单个目录项上限 255 个 UTF-16 码元；留出「 索引.md」「-思维导图.md」等后缀余量。
 # 普通长度（<=240）的名字原样保留，完整路径超阈值时才由 organizer 做带哈希的截断。
 MAX_FILENAME_LENGTH = 240
+# POSIX（ext4 等）单目录项上限是 255 字节 UTF-8：3 字节的 CJK 按 UTF-16 只占 1 码元，
+# 240 码元的中文文件名实际是 720 字节，Linux/CI 上会触发 Errno 36。
+# 文件名同时按「UTF-16 码元 + UTF-8 字节」取 min 限长；240 字节给 .md 与序号后缀留余量。
+MAX_FILENAME_BYTES = 240
 
 # Windows 保留名（不区分大小写，带扩展名同样非法），截断/清洗后仍需再挡一层
 RESERVED_FILENAME_STEMS = {
@@ -239,16 +243,34 @@ def render_markdown(
 
 
 def _fit_component(name: str) -> str:
-    """按 UTF-16 码元把单个目录项压到 Windows 上限内（部分字符占 2 个码元）。"""
+    """把单个目录项同时压进 Windows 与 POSIX 上限内。
+
+    - Windows：255 个 UTF-16 码元（部分字符占 2 个码元），留余量取 240；
+    - POSIX：ext4 等文件系统单目录项上限 255 字节 UTF-8，留 .md/序号余量取 240 字节；
+    - 截断只影响文件名，frontmatter 与正文中的标题始终完整。
+    """
     def units(text: str) -> int:
         return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
-    if units(name) <= MAX_FILENAME_LENGTH:
+    def utf8_bytes(text: str) -> int:
+        return len(text.encode("utf-8", "surrogatepass"))
+
+    if units(name) <= MAX_FILENAME_LENGTH and utf8_bytes(name) <= MAX_FILENAME_BYTES:
         return name
+    # 截断预留哈希预算（-xxxxxx 共 7 单位），保证「截断+哈希」结果仍在两个上限内，
+    # 且对 sanitize_filename 的重复调用幂等（目录组件会被二次清洗）。
+    hash_budget = 7
+    unit_cap = MAX_FILENAME_LENGTH - hash_budget
+    byte_cap = MAX_FILENAME_BYTES - hash_budget
     shortened = name
-    while shortened and units(shortened) > MAX_FILENAME_LENGTH:
+    while shortened and (units(shortened) > unit_cap or utf8_bytes(shortened) > byte_cap):
         shortened = shortened[:-1]
-    logger.warning("文件名超过 Windows 单目录项上限，已截断: %s -> %s", name, shortened)
+    # 截断有碰撞风险（不同长名可能共享前缀），追加原名 6 位哈希区分，
+    # 与 organizer.truncate_filename 的「前段-哈希」约定保持一致。
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:6]
+    head = shortened.rstrip(" .-_")
+    shortened = f"{head}-{digest}" if head else f"Note-{digest}"
+    logger.warning("文件名超过 Windows/POSIX 单目录项上限，已截断: %s -> %s", name, shortened)
     return shortened
 
 

@@ -1,4 +1,9 @@
-"""视觉令牌与 ttk 样式：所有颜色、字号、圆角都从这里取，控件里不写死。"""
+"""视觉令牌与 ttk 样式：所有颜色、字号、圆角都从这里取，控件里不写死。
+
+v0.2 起改用暖纸色系（正文对比度 ≥ 4.5:1）；运行日志仍是深色区，
+保证长时间盯日志不刺眼。字体上标题走衬线 display()，数字走等宽 num()，
+正文仍用无衬线，避免整屏衬线影响可读性。
+"""
 
 from __future__ import annotations
 
@@ -9,48 +14,69 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-# ---- 色板 ----
-BG = "#F5F7FB"
-CARD = "#FFFFFF"
-BORDER = "#E6E9F2"
-BORDER_STRONG = "#D5DBEA"
-INK = "#101828"
-INK_SOFT = "#344054"
-MUTED = "#667085"
-MUTED_LIGHT = "#98A2B3"
+# ---- 暖纸色板 ----
+BG = "#F6F3EE"
+CARD = "#FFFDF8"
+BORDER = "#E6E1D5"
+BORDER_STRONG = "#D8D0C2"
+INK = "#1B2333"
+INK_SOFT = "#465064"
+MUTED = "#8A8172"
+MUTED_LIGHT = "#A79E8E"
 
-ACCENT = "#2F6BFF"
+# 主色在方案给定 #2F6BFF 的基础上微调（R/G 各 -1、B -4）：白字实底按钮的对比度
+# 从 4.4988 提到 4.59，满足正文 4.5:1；色相与观感基本不变，细节见提交说明。
+ACCENT = "#2E6AFB"
 ACCENT_HOVER = "#1F55E0"
 ACCENT_SOFT = "#EAF0FF"
-OBSIDIAN = "#7C3AED"
-OBSIDIAN_HOVER = "#6D28D9"
-IMA = "#0D9488"
-IMA_HOVER = "#0F766E"
-AMBER = "#D97706"
-AMBER_HOVER = "#B45309"
-SUCCESS = "#12B76A"
-SUCCESS_SOFT = "#E7F8F0"
-WARN = "#D97706"
-WARN_SOFT = "#FFF4E5"
-DANGER = "#D92D20"
-DANGER_SOFT = "#FEF3F2"
-DISABLED_FILL = "#EEF1F7"
-DISABLED_INK = "#A4ADBF"
 
-LOG_BG = "#0B1220"
-LOG_TRACK = "#16203A"
-LOG_INK = "#CBD5E1"
+# 品牌色（Obsidian / ima）保持可识别，但压暗到与暖纸底不打架
+OBSIDIAN = "#6D3FC4"
+OBSIDIAN_HOVER = "#5B32A8"
+IMA = "#0E7F74"
+IMA_HOVER = "#0B6A60"
+
+SUCCESS = "#1F7A52"
+SUCCESS_SOFT = "#E8F3EC"
+WARN = "#9A5B00"
+WARN_SOFT = "#FBF0DC"
+DANGER = "#B3261E"
+DANGER_SOFT = "#FBEAE7"
+AMBER = WARN
+AMBER_HOVER = "#7A4700"
+AMBER_SOFT = WARN_SOFT
+
+DISABLED_FILL = "#EDE9E1"
+DISABLED_INK = "#A79E8E"
+
+# 日志深色区：v0.1 的观感保留，只把蓝色调往中性靠一点
+LOG_BG = "#0F1420"
+LOG_TRACK = "#1B2233"
+LOG_INK = "#D5D9E2"
 
 FAMILY = "Microsoft YaHei UI"
+DISPLAY = "Georgia"  # 衬线标题；中文由系统字体链接回退
 MONO = "Consolas"
 
 
 def f(size: int = 10, weight: str = "normal") -> tuple:
+    """无衬线正文。"""
     return (FAMILY, size, weight)
 
 
+def display(size: int = 22, weight: str = "bold") -> tuple:
+    """衬线标题：只用于页面大标题和欢迎卡标题，正文不铺开。"""
+    return (DISPLAY, size, weight)
+
+
 def mono(size: int = 9) -> tuple:
+    """等宽字体，日志专用。"""
     return (MONO, size, "normal")
+
+
+def num(size: int = 10, weight: str = "normal") -> tuple:
+    """等宽数字：进度、页数、耗时、百分比，避免刷新时左右跳动。"""
+    return (MONO, size, weight)
 
 
 def parent_bg(widget) -> str:
@@ -136,11 +162,11 @@ def apply_ttk(root: tk.Misc) -> ttk.Style:
 
     style.configure("TLabel", background=BG, foreground=INK, font=f(10))
     style.configure("Card.TLabel", background=CARD, foreground=INK, font=f(10))
-    style.configure("Title.TLabel", background=CARD, foreground=INK, font=f(15, "bold"))
+    style.configure("Title.TLabel", background=CARD, foreground=INK, font=display(15))
     style.configure("H2.TLabel", background=CARD, foreground=INK, font=f(11, "bold"))
     style.configure("Muted.TLabel", background=CARD, foreground=MUTED, font=f(9))
     style.configure("MutedBg.TLabel", background=BG, foreground=MUTED, font=f(9))
-    style.configure("Caption.TLabel", background=CARD, foreground=MUTED_LIGHT, font=f(8))
+    style.configure("Caption.TLabel", background=CARD, foreground=MUTED, font=f(9))
 
     style.configure(
         "TEntry",
@@ -160,10 +186,10 @@ def apply_ttk(root: tk.Misc) -> ttk.Style:
         darkcolor=[("focus", ACCENT)],
     )
 
-    # 下拉框与输入框观感一致：同样的浅底、边框与聚焦色
+    # 下拉框与输入框观感一致：同样的暖底、边框与聚焦色
     style.configure(
         "TCombobox",
-        fieldbackground="#FAFBFE",
+        fieldbackground="#FBF8F2",
         background=CARD,
         foreground=INK,
         arrowcolor=MUTED,
@@ -175,7 +201,7 @@ def apply_ttk(root: tk.Misc) -> ttk.Style:
     )
     style.map(
         "TCombobox",
-        fieldbackground=[("readonly", "#FAFBFE"), ("disabled", DISABLED_FILL)],
+        fieldbackground=[("readonly", "#FBF8F2"), ("disabled", DISABLED_FILL)],
         foreground=[("disabled", DISABLED_INK)],
         bordercolor=[("focus", ACCENT)],
         lightcolor=[("focus", ACCENT)],
@@ -200,14 +226,14 @@ def apply_ttk(root: tk.Misc) -> ttk.Style:
     )
     style.map(
         "TButton",
-        background=[("active", "#F1F5FE"), ("disabled", DISABLED_FILL)],
+        background=[("active", "#F1ECE2"), ("disabled", DISABLED_FILL)],
         foreground=[("disabled", DISABLED_INK)],
     )
 
     style.configure("TCheckbutton", background=CARD, foreground=INK, font=f(9))
     style.map("TCheckbutton", background=[("active", CARD)])
 
-    style.configure("TProgressbar", background=ACCENT, troughcolor="#EDF1F8", bordercolor="#EDF1F8")
+    style.configure("TProgressbar", background=ACCENT, troughcolor="#EDE7DB", bordercolor="#EDE7DB")
 
     return style
 

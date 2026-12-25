@@ -27,6 +27,7 @@ from typing import Any
 import requests
 
 from config import Settings
+from src import storage
 from src.markdown_gen import is_weak_heading
 
 logger = logging.getLogger(__name__)
@@ -321,7 +322,7 @@ class RecognitionError(RuntimeError):
 
 def _encode_image(image_path: Path) -> str:
     mime = MIME_TYPES.get(image_path.suffix.lower(), "image/jpeg")
-    data = base64.b64encode(image_path.read_bytes()).decode("utf-8")
+    data = base64.b64encode(storage._extended_path(image_path).read_bytes()).decode("utf-8")
     return f"data:{mime};base64,{data}"
 
 

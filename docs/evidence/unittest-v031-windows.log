@@ -1,0 +1,323 @@
+NoteFlow v0.3.1 Windows 验证证据
+时间: 2026-12-24 06:29:04
+主机: LAPTOP-UTH23QQL  Python: Python 3.12.10
+分支: release/0.3.1 (v0.3.1)
+LongPathsEnabled: 0
+
+python.exe : ...........................旧版清单迁移后重写失败（本次仍按迁移结果读取）: 模拟只读目录
+At line:27 char:14
++     $uOut = (& python -m unittest discover -s tests 2>&1 | Out-String ...
++              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (..................迁移结果读取）: 模拟只读目录:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+.....清单 JSON 损坏，已跳过：\\?\C:\Users\Junhong Xue\AppData\Local\Temp\tmpyb_34qbn\manifests\bad.json
+.拒绝写入 vault：C:\Users\JUNHON~1\AppData\Local\Temp\tmpi73tndwp\vault\report.md（复盘只读，请换到 vault 之外的路径）
+......读取笔记失败，已跳过：C:\Users\Junhong Xue\AppData\Local\Temp\tmpy9t7_1l_\vault\broken.md
+.....替换文件被占用，0.008 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpfwwuhrm2\note.md（[WinError 5] 拒绝访问。: 'C:\\User
+s\\JUNHON~1\\AppData\\Local\\Temp\\tmpfwwuhrm2\\.nf-me4_fwl4.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpfww
+uhrm2\\note.md'）
+....替换文件被占用，0.050 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpn4iy75e8\note.md（[Errno 13] 另一个程序正在使用此文件）
+替换文件被占用，0.100 秒后进行第 2/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpn4iy75e8\note.md（[Errno 13] 另一个程序正在使用此文件）
+替换文件被占用，0.200 秒后进行第 3/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpn4iy75e8\note.md（[Errno 13] 另一个程序正在使用此文件）
+替换文件被占用，0.400 秒后进行第 4/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpn4iy75e8\note.md（[Errno 13] 另一个程序正在使用此文件）
+替换文件被占用，0.400 秒后进行第 5/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpn4iy75e8\note.md（[Errno 13] 另一个程序正在使用此文件）
+.替换文件被占用，0.000 秒后进行第 1/2 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpw7t3dume\note.md（[Errno 13] 另一个程序正在使用此文件）
+替换文件被占用，0.000 秒后进行第 2/2 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpw7t3dume\note.md（[Errno 13] 另一个程序正在使用此文件）
+........s课程名过长，目录与索引名已截断: linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_l
+inear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture -> linear_algebra_lecture_linear_alge-72dfff
+文档名过长，文件名已截断: linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_linear_algebr
+a_lecture_linear_algebra_lecture_linear_algebra_lecture-p001 -> linear_algebra_lecture_linear_algebra-c7b112
+课程名过长，目录与索引名已截断: linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_linear_alg
+ebra_lecture_linear_algebra_lecture_linear_algebra_lecturx -> linear_algebra_lecture_linear_alge-289d44
+文档名过长，文件名已截断: linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_linear_algebra_lecture_linear_algebr
+a_lecture_linear_algebra_lecture_linear_algebra_lecturx-p001 -> linear_algebra_lecture_linear_algebra-33fd4c
+.....写入处理清单失败：模拟只读目录
+........s文件名超过 Windows/POSIX 单目录项上限，已截断: 超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课
+程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长
+课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名 -> 超长课程名超长课程名超长
+课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长-85d38b
+.文件名超过 Windows/POSIX 单目录项上限，已截断: 超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超
+长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名
+超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名 -> 超长课程名超长课程名超长课程名超长课程名
+超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长-85d38b
+文件名超过 Windows/POSIX 单目录项上限，已截断: 超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长
+课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超
+长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名 -> 超长课程名超长课程名超长课程名超长课程名超
+长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长课程名超长-85d38b
+.更新课程索引失败（高等数学）: 模拟索引写失败
+.生成思维导图失败，本篇按无导图输出: 模拟导图生成失败
+.......broken.png 第 1 页处理失败: cannot identify image file 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpe2ydhknj\\inbox\
+\broken.png'
+处理失败 broken.png: 全部页面均未成功
+.两页笔记.pdf 第 1 页处理失败: 模拟第一页识别失败
+.读取笔记失败，已跳过: 坏编码.md（'utf-8' codec can't decode byte 0xff in position 0: invalid start byte）
+.............课程名过长，目录与索引名已截断: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC -> CCCCCCCCCCCCCCCCCCCCCCC-7985d8
+文档名过长，目录已截断: DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD -> D-8d4f4e
+文档名过长，文件名已截断: DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD -> DDDDDDDDDDDDDDDDD-0c
+a00c
+课程名过长，目录与索引名已截断: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCC -> CCCCCCCCCCCCCCCCCCCCCCC-7985d8
+课程名过长，目录与索引名已截断: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCC -> CCCCCCCCCCCCCCCCCCCCCCC-7985d8
+..课程名过长，目录与索引名已截断: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCC -> CCCCCCCCCCCCCCCCCCCCCCC-7985d8
+文档名过长，文件名已截断: HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH -> H
+HHHHHHHHHHHHHHHHHHHHHHHHH-026855
+课程名过长，目录与索引名已截断: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCC -> CCCCCCCCCCCCCCCCCCCCCCC-7985d8
+.课程名过长，目录与索引名已截断: doc_ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+ppp -> doc_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp-4b59f2
+文档名过长，文件名已截断: doc_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp-
+p001 -> doc_ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp-5fc131
+课程名过长，目录与索引名已截断: doc_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+pp -> doc_pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp-4b59f2
+.......重建失败 a.md: 模拟归档失败
+离线重建全部失败：0/1 篇成功（失败 1 篇，明细见 C:\Users\JUNHON~1\AppData\Local\Temp\tmpmr4jdfza\output\failures.jsonl）
+06:29:11 [ERROR] src.organizer: 重建失败 a.md: 模拟归档失败
+06:29:11 [ERROR] src.organizer: 离线重建全部失败：0/1 篇成功（失败 1 篇，明细见 C:\Users\JUNHON~1\AppData\Local\Temp\tmpmr4jdfza\output\fai
+lures.jsonl）
+.06:29:11 [WARNING] src.organizer: 未找到可重建的笔记：C:\Users\JUNHON~1\AppData\Local\Temp\tmpx02r5wvq\notes 下没有 Markdown 文件，请先导
+入并生成笔记
+06:29:11 [WARNING] src.organizer: 未找到可重建的笔记：C:\Users\JUNHON~1\AppData\Local\Temp\tmpx02r5wvq\notes 下没有 Markdown 文件，请先导入
+并生成笔记
+..06:29:11 [ERROR] src.organizer: 重建失败 a.md: 模拟 A 失败
+06:29:11 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmpd06wd44e\vault\高等数学\b.md（课程: 高等数学，学科标签: 数
+学）
+06:29:11 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpd06wd44e\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:11 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpd06wd44e\vault\课程总览.md（1 门课程）
+06:29:11 [INFO] src.organizer: 离线重建完成：1/2 篇成功（失败 1 篇，明细见 C:\Users\JUNHON~1\AppData\Local\Temp\tmpd06wd44e\output\failur
+es.jsonl）
+.06:29:11 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmprvdsfohl\vault\高等数学\a.md（课程: 高等数学，学科标签: 
+数学）
+06:29:11 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmprvdsfohl\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:11 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmprvdsfohl\vault\课程总览.md（1 门课程）
+06:29:11 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmprvdsfohl\vault\高等数学\b.md（课程: 高等数学，学科标签: 数
+学）
+06:29:11 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmprvdsfohl\vault\高等数学\高等数学 索引.md（2 篇）
+06:29:11 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmprvdsfohl\vault\课程总览.md（1 门课程）
+06:29:11 [INFO] src.organizer: 离线重建完成：2/2 篇成功（失败 0 篇）
+...06:29:11 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmppaqhcpnd\vault\高等数学\同名.md（课程: 高等数学，学科标
+签: 数学）
+06:29:11 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmppaqhcpnd\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:11 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmppaqhcpnd\vault\课程总览.md（1 门课程）
+06:29:11 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmppaqhcpnd\vault\高等数学\同名-2.md（课程: 高等数学，学科标签
+: 数学）
+06:29:11 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmppaqhcpnd\vault\高等数学\高等数学 索引.md（2 篇）
+06:29:11 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmppaqhcpnd\vault\课程总览.md（1 门课程）
+.06:29:11 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名.md（课程: 高等数学，学科标
+签: 数学）
+06:29:11 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:11 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+06:29:11 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名-2.md（课程: 高等数学，学科
+标签: 数学）
+06:29:11 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（2 篇）
+06:29:11 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名-3.md（课程: 高等数学，学科
+标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（3 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名-4.md（课程: 高等数学，学科
+标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（4 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名-5.md（课程: 高等数学，学科
+标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（5 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名-6.md（课程: 高等数学，学科
+标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（6 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名-7.md（课程: 高等数学，学科
+标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（7 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\并发同名-8.md（课程: 高等数学，学科
+标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\高等数学\高等数学 索引.md（8 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp8c97ekcs\vault\课程总览.md（1 门课程）
+.06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmplgpxzxxe\vault\escape\穿越测试.md（课程: ../../
+escape，学科标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmplgpxzxxe\vault\escape\escape 索引.md（1 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmplgpxzxxe\vault\课程总览.md（1 门课程）
+.06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmpewcra_up\vault\高等数学\自动笔记.md（课程: 高等数学，学科标
+签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpewcra_up\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpewcra_up\vault\课程总览.md（2 门课程）
+.06:29:12 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: LongLectureTitle_LongLectureTitle_LongLectureTitl
+e_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitl
+e_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitl
+e_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitl
+e_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_ -> LongLecture
+Title_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLecture
+Title_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureT-7caf66
+06:29:12 [WARNING] src.organizer: 文档名过长，文件名已截断: LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_Lon
+gLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_Lon
+gLectureTitle_LongLectureTitle_LongLectureT-7caf66 -> LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTit
+le_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectu-92401f
+06:29:12 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmpwj2lyq83\vault\高等数学\lecture\LongLectureTi
+tle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTitle_LongLectureTi
+tle_LongLectureTitle_LongLectu-92401f.md（课程: 高等数学，学科标签: 数学）
+06:29:12 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpwj2lyq83\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:12 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpwj2lyq83\vault\课程总览.md（1 门课程）
+06:29:13 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长
+中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超
+长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题
+超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标
+题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文
+标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题 -> 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标
+题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标-5e91f9
+.06:29:13 [WARNING] src.storage: 替换文件被占用，0.000 秒后进行第 1/2 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpmr2nu5i2\note.md（[
+Errno 13] locked）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.000 秒后进行第 2/2 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpmr2nu5i2\note.md（[E
+rrno 13] locked）
+.06:29:13 [WARNING] src.storage: 替换文件被占用，0.044 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\ma
+nifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\mani
+fests\\.nf-b4t5bnw8.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952
+b.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.039 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-g02fso8q.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.018 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-2roywgpt.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.027 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-4m68x04i.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.010 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-zgbpr8dr.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.013 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-axc26bsr.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.083 秒后进行第 2/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-axc26bsr.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.034 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-24tgte6n.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.017 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-gut31i3x.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.025 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-sbjebwop.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.088 秒后进行第 2/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-sbjebwop.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.033 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-jqfz7pbm.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.049 秒后进行第 2/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-jqfz7pbm.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.047 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-28ucgz_u.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+06:29:13 [WARNING] src.storage: 替换文件被占用，0.025 秒后进行第 1/5 次重试：C:\Users\JUNHON~1\AppData\Local\Temp\tmpogwqtx86\output\man
+ifests\b6236ee901bd952b.json（[WinError 5] 拒绝访问。: 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manif
+ests\\.nf-f75h60zx.tmp' -> 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\tmpogwqtx86\\output\\manifests\\b6236ee901bd952b
+.json'）
+..06:29:13 [ERROR] noteflow: 处理失败 empty.pdf: Cannot open empty file: filename='C:\\Users\\JUNHON~1\\AppData\\Local\\Tem
+p\\tmpjv_6vm25\\inbox\\empty.pdf'.
+06:29:13 [INFO] noteflow: 本次共处理 0 个文件，失败 1 个，跳过 0 个
+......06:29:13 [INFO] noteflow: 开始处理: zero.png 第 1 页
+06:29:13 [ERROR] noteflow: zero.png 第 1 页处理失败: cannot identify image file 'C:\\Users\\JUNHON~1\\AppData\\Local\\Temp\\t
+mpapffbscj\\inbox\\zero.png'
+06:29:13 [ERROR] noteflow: 处理失败 zero.png: 全部页面均未成功
+06:29:13 [INFO] noteflow: 本次共处理 0 个文件，失败 1 个，跳过 0 个
+.06:29:13 [WARNING] src.organizer: 文档名过长，文件名已截断: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB -> BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB-cbaa0a
+06:29:13 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmpvonvrkpo\vault\高等数学\BBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB-cbaa0a.md（课程: 高等数学，学科标签: 数学）
+06:29:13 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpvonvrkpo\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpvonvrkpo\vault\课程总览.md（1 门课程）
+06:29:14 [WARNING] src.organizer: 文档名过长，文件名已截断: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB -> BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB-cbaa0a
+06:29:14 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmpvonvrkpo\vault\高等数学\BBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB-cbaa0a-2.md（课程: 高等数学，学科标签: 数学）
+06:29:14 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpvonvrkpo\vault\高等数学\高等数学 索引.md（2 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpvonvrkpo\vault\课程总览.md（1 门课程）
+.06:29:14 [WARNING] src.organizer: 文档名过长，文件名已截断: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA -> AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-439f7c
+06:29:14 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmptp57tppv\vault\高等数学\AAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-439f7c.md（课程: 高等数学，学科标签: 数学）
+06:29:14 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmptp57tppv\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmptp57tppv\vault\课程总览.md（1 门课程）
+06:29:14 [WARNING] src.organizer: 文档名过长，文件名已截断: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA -> AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-6a4c8b
+06:29:14 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmptp57tppv\vault\高等数学\AAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-6a4c8b.md（课程: 高等数学，学科标签: 数学）
+06:29:14 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmptp57tppv\vault\高等数学\高等数学 索引.md（2 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmptp57tppv\vault\课程总览.md（1 门课程）
+.06:29:14 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超
+长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题 -> 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长
+中文标题超长中文标题超长中文标-315b49
+06:29:14 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp0_nj4pcb\vault\高等数学\超长中文标题超长中文标题超长中文标题超长中
+文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标-315b49.md（课程: 高等数学，学科标签: 数学）
+06:29:14 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp0_nj4pcb\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp0_nj4pcb\vault\课程总览.md（1 门课程）
+.06:29:14 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超
+长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题 -> 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长
+中文标题超长中文标题超长中文标-315b49
+06:29:14 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmpkrf6x3i5\vault\高等数学\超长中文标题超长中文标题超长中文标题超长中
+文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标-315b49.md（课程: 高等数学，学科标签: 数学）
+06:29:14 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpkrf6x3i5\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpkrf6x3i5\vault\课程总览.md（1 门课程）
+06:29:14 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长
+中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题尾 -> 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长
+中文标题超长中文标题超长中文标-0ffb00
+06:29:14 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmpkrf6x3i5\vault\高等数学\超长中文标题超长中文标题超长中文标题超长中
+文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标-0ffb00.md（课程: 高等数学，学科标签: 数学）
+06:29:14 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpkrf6x3i5\vault\高等数学\高等数学 索引.md（2 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmpkrf6x3i5\vault\课程总览.md（1 门课程）
+.06:29:14 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超
+长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题 -> 超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长中文标题超长
+中文标题超长中文标题超长中文标-315b49
+06:29:14 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCC -> CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCC-e49ae5
+.06:29:14 [WARNING] src.markdown_gen: 文件名超过 Windows/POSIX 单目录项上限，已截断: 中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中
+中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中EnglishTail文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文
+文文文文文文文文文文文文文文文文文文文文文文文 -> 中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中-f9521c
+06:29:14 [INFO] src.organizer: 笔记已归档: C:\Users\JUNHON~1\AppData\Local\Temp\tmp5ayks_vm\vault\高等数学\中中中中中中中中中中中中中中中中中中中中中
+中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中-f9521c.md（课程: 高等数学，学科标签: 数学）
+06:29:14 [INFO] src.organizer: 课程索引已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp5ayks_vm\vault\高等数学\高等数学 索引.md（1 篇）
+06:29:14 [INFO] src.organizer: 课程总览已更新: C:\Users\JUNHON~1\AppData\Local\Temp\tmp5ayks_vm\vault\课程总览.md（1 门课程）
+...
+----------------------------------------------------------------------
+Ran 137 tests in 8.788s
+
+OK (skipped=2)

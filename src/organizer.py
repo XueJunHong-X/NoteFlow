@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from config import UNCLASSIFIED, Settings
-from src import failure_log, linker
+from src import failure_log, linker, storage
 from src.markdown_gen import is_weak_heading, render_markdown, sanitize_filename, truncate_filename
 from src.mindmap_gen import build_mermaid, build_mindmap_file
 
@@ -82,9 +82,39 @@ def _logical_path(path: Path) -> Path:
         return Path(text[4:])
     return Path(path)
 
+IS_WINDOWS = os.name == "nt"
 # 完整路径超过 240 字符就截断文档名，给 .md 与系统余量留空间
 PATH_TRUNCATE_THRESHOLD = 240
 DOC_NAME_MIN_HEAD = 24
+
+
+def _fit_component(name: str, budget: int) -> str:
+    """把组件名压进精确 budget（保留 6 位哈希尾缀；budget < 19 时也按实长收敛）。"""
+    if len(name) <= budget:
+        return name
+    if budget >= 19:
+        return truncate_filename(name, budget)
+    budget = max(8, budget)
+    fitted = truncate_filename(name, 19)
+    head = fitted[:-7][: max(1, budget - 7)]
+    return f"{head}-{fitted[-6:]}"[:budget]
+
+
+def _course_component(course: str, settings: Settings) -> str:
+    """课程目录名：完整路径逼近 240 字符时与索引文件名一起截断。
+
+    索引路径是「vault/<课程>/<课程> 索引.md」，课程名出现两次；
+    只截索引文件名会让目录仍然超长，所以笔记目录与索引共用同一个截断结果。
+    """
+    name = sanitize_filename(course or UNCLASSIFIED)
+    fixed = len(str(settings.vault_dir)) + 2 + len(" 索引.md")
+    budget = max(8, (PATH_TRUNCATE_THRESHOLD - fixed) // 2)
+    if len(name) <= budget:
+        return name
+    shortened = _fit_component(name, budget)
+    logger.warning("课程名过长，目录与索引名已截断: %s -> %s", name, shortened)
+    return shortened
+
 
 PAGE_SUFFIX = re.compile(r"\s*第\s*\d+\s*页\s*$")
 HEADING_LINE = re.compile(r"^(#{1,6})\s+(.*)$", re.MULTILINE)
@@ -133,6 +163,48 @@ def _unquote(value: str) -> str:
     return value
 
 
+def _parse_inline_list(value: str) -> list[str]:
+    """解析 YAML 行内列表（如 ``tags: [笔记]`` / ``["a", "b"]``）。
+
+    只支持 NoteFlow 自己会写出的简单子集：逗号分隔、可带单双引号、不支持嵌套。
+    旧版笔记用行内写法，若按字符串返回，调用方 ``for tag in tags`` 会把每个字符
+    当成一个标签，导致课程分布、标签统计和双链全部失真。
+    """
+    inner = value.strip()[1:-1].strip()
+    if not inner:
+        return []
+
+    items: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    escaped = False
+    for char in inner:
+        if escaped:
+            buffer.append(char)
+            escaped = False
+            continue
+        if char == "\\":
+            buffer.append(char)
+            escaped = True
+            continue
+        if quote is not None:
+            buffer.append(char)
+            if char == quote:
+                quote = None
+            continue
+        if char in ("'", '"'):
+            quote = char
+            buffer.append(char)
+            continue
+        if char == ",":
+            items.append("".join(buffer).strip())
+            buffer = []
+            continue
+        buffer.append(char)
+    items.append("".join(buffer).strip())
+    return [_unquote(item) for item in items if item]
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """拆出 frontmatter 与正文，解析失败时按无 frontmatter 处理。"""
     text = text.replace("\r\n", "\n")
@@ -163,7 +235,11 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         value = value.strip()
         current_key = key
         if value:
-            data[key] = _unquote(value)
+            # 行内列表与块列表统一成 list：下游都按 list 迭代
+            if value.startswith("[") and value.endswith("]"):
+                data[key] = _parse_inline_list(value)
+            else:
+                data[key] = _unquote(value)
         else:
             data[key] = []
     return data, body
@@ -172,7 +248,7 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
 def read_frontmatter(path: Path) -> dict[str, Any]:
     try:
         text = _io_path(path).read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return {}
     return split_frontmatter(text)[0]
 
@@ -293,37 +369,47 @@ def build_note_path(
     meta["course"] = course
     meta["subject"] = subject
 
-    parts = _layout_parts(course, subject, document, settings.vault_layout)
+    # 课程目录与索引共用同一个截断结果；document 与课程同名时仍只保留一层目录，
+    # 否则长文档会被拆成「截断课程目录 + 原文文档目录」两层，路径反而更长。
+    course_component = _course_component(course, settings)
+    document_component = document
+    if document and sanitize_filename(document) == sanitize_filename(course):
+        document_component = course_component
+    parts = _layout_parts(course_component, subject, document_component, settings.vault_layout)
     base = sanitize_filename(filename_hint or str(note.get("title") or "未命名笔记"))
     target = settings.vault_dir.joinpath(*parts, f"{base}.md")
 
-    if not document or len(str(target)) <= PATH_TRUNCATE_THRESHOLD:
+    # Windows 单图笔记（document 为空）同样受完整路径上限约束：超过 260 字符的路径
+    # Obsidian / 资源管理器 / 用户都看不到；POSIX 没有 260 全路径上限，单图标题只受
+    # 单文件 255 字节上限（sanitize_filename）约束，保持原标题命名不变。
+    if len(str(target)) <= PATH_TRUNCATE_THRESHOLD or (not IS_WINDOWS and not document):
         return target, subject, course
 
-    # 先压缩文件名（它由文档名派生），再视情况压缩文档目录，课程目录始终不动
-    prefix_len = len(str(settings.vault_dir.joinpath(*parts))) + 1
-    stem_budget = max(DOC_NAME_MIN_HEAD + 7, PATH_TRUNCATE_THRESHOLD - prefix_len - len(".md"))
-    if len(base) > stem_budget:
-        shortened = truncate_filename(base, stem_budget)
-        logger.warning("文档名过长，文件名已截断: %s -> %s", base, shortened)
-        base = shortened
-        target = settings.vault_dir.joinpath(*parts, f"{base}.md")
-
-    doc_part = sanitize_filename(document)
-    if doc_part in parts and len(str(target)) > PATH_TRUNCATE_THRESHOLD:
+    # 先压文档目录（给文件名预留 DOC_NAME_MIN_HEAD + 7 字符），再按目录的最终长度精算文件名预算。
+    # 旧顺序在压缩目录前定文件名预算，两处下限叠加会让深 vault 下的完整路径突破阈值。
+    doc_part = sanitize_filename(document_component)
+    if doc_part in parts and len(doc_part) > DOC_NAME_MIN_HEAD:
         index = max(i for i, part in enumerate(parts) if part == doc_part)
         rest = [part for i, part in enumerate(parts) if i != index]
-        budget = (
+        doc_budget = (
             PATH_TRUNCATE_THRESHOLD
             - len(str(settings.vault_dir.joinpath(*rest)))
             - 2  # 课程→文档、文档→文件两个分隔符
-            - len(base)
+            - (DOC_NAME_MIN_HEAD + 7)
             - len(".md")
         )
-        shortened = truncate_filename(doc_part, max(DOC_NAME_MIN_HEAD + 7, budget))
-        logger.warning("文档名过长，目录已截断: %s -> %s", doc_part, shortened)
-        parts[index] = shortened
-        target = settings.vault_dir.joinpath(*parts, f"{base}.md")
+        if len(doc_part) > doc_budget:
+            shortened = _fit_component(doc_part, doc_budget)
+            logger.warning("文档名过长，目录已截断: %s -> %s", doc_part, shortened)
+            parts[index] = shortened
+
+    prefix_len = len(str(settings.vault_dir.joinpath(*parts))) + 1
+    stem_budget = PATH_TRUNCATE_THRESHOLD - prefix_len - len(".md")
+    if len(base) > stem_budget:
+        shortened = _fit_component(base, stem_budget)
+        logger.warning("文档名过长，文件名已截断: %s -> %s", base, shortened)
+        base = shortened
+    target = settings.vault_dir.joinpath(*parts, f"{base}.md")
 
     return target, subject, course
 
@@ -413,12 +499,16 @@ def archive_note(
         logger.warning("正文注入双链失败，按无链接输出: %s", exc)
 
     if settings.mindmap_mode == "inline":
-        body += "\n## 思维导图\n\n" + build_mermaid(
-            render_note, related=plan.related_labels(str(render_note.get("title") or ""))
-        ) + "\n"
+        try:
+            body += "\n## 思维导图\n\n" + build_mermaid(
+                render_note, related=plan.related_labels(str(render_note.get("title") or ""))
+            )
+        except Exception as exc:  # 导图失败不能阻断笔记落盘
+            failure_log.record(settings, target, meta.get("page"), "mindmap", exc)
+            logger.warning("生成思维导图失败，本篇按无导图输出: %s", exc)
     body = _append_trailing(body, render_note)
 
-    _io_path(target).write_text(body, encoding="utf-8")
+    storage.atomic_write_text(_io_path(target), body)
     if plan.applied:
         logger.info("已注入 %d 条跨笔记双链: %s", len(plan.applied), "，".join(e.stem for e in plan.applied))
     logger.info("笔记已归档: %s（课程: %s，学科标签: %s）", target, course, subject)
@@ -426,14 +516,14 @@ def archive_note(
     if settings.mindmap_mode == "file":
         try:
             mindmap_path = target.with_name(f"{target.stem}-思维导图.md")
-            _io_path(mindmap_path).write_text(
+            storage.atomic_write_text(
+                _io_path(mindmap_path),
                 build_mindmap_file(
                     render_note,
                     target.name,
                     {"created": meta.get("created")},
                     related=plan.related_labels(str(render_note.get("title") or "")),
                 ),
-                encoding="utf-8",
             )
             logger.info("思维导图已生成: %s", mindmap_path)
         except Exception as exc:
@@ -476,7 +566,7 @@ def archive_note(
 
 
 def _course_index_path(course: str, settings: Settings) -> Path:
-    name = sanitize_filename(course or UNCLASSIFIED)
+    name = _course_component(course, settings)
     return settings.vault_dir / name / f"{name} 索引.md"
 
 
@@ -491,7 +581,12 @@ def _walk_note_frontmatters(settings: Settings) -> list[tuple[Path, dict[str, An
     return items
 
 
-def collect_note_records(vault_dir: Path, dirty: Iterable[Path] | None = None) -> list[linker.NoteRecord]:
+def collect_note_records(
+    vault_dir: Path,
+    dirty: Iterable[Path] | None = None,
+    *,
+    on_error=None,
+) -> list[linker.NoteRecord]:
     """一次扫描拿到 vault 里全部笔记的「可链接信息」：frontmatter + 标题层级。
 
     只读一次文件，供双链规划和索引刷新共用，避免每篇反复全量扫描。
@@ -499,6 +594,8 @@ def collect_note_records(vault_dir: Path, dirty: Iterable[Path] | None = None) -
     结果按文件 mtime/size 缓存在进程内：归档一页时只重新解析真正变化的文件，
     其余记录直接复用。传 dirty 时跳过目录遍历，只更新指定文件（用于刚写完的笔记），
     因此每页两次取记录的成本从「两次全量读盘」降到「一次目录 stat + 一个新文件」。
+
+    on_error 可选：单篇读取失败（含非 UTF-8 编码）时回调，便于调用方留痕后继续。
     """
     vault_dir = Path(vault_dir)
     if not _io_path(vault_dir).is_dir():
@@ -515,7 +612,7 @@ def collect_note_records(vault_dir: Path, dirty: Iterable[Path] | None = None) -
         stamps, records = cached
         by_path = {record.path: record for record in records}
         for path in dirty_paths:
-            record = _read_note_record(path)
+            record = _read_note_record(path, on_error=on_error)
             if record is None:
                 by_path.pop(path, None)
                 stamps.pop(path, None)
@@ -549,7 +646,7 @@ def collect_note_records(vault_dir: Path, dirty: Iterable[Path] | None = None) -
             if record is not None:
                 records.append(record)
                 continue
-        record = _read_note_record(path)
+        record = _read_note_record(path, on_error=on_error)
         if record is not None:
             records.append(record)
 
@@ -558,11 +655,19 @@ def collect_note_records(vault_dir: Path, dirty: Iterable[Path] | None = None) -
     return records
 
 
-def _read_note_record(path: Path) -> linker.NoteRecord | None:
-    """读取单篇笔记的 frontmatter 与标题层级；索引页/导图/概念页不参与链接。"""
+def _read_note_record(path: Path, *, on_error=None) -> linker.NoteRecord | None:
+    """读取单篇笔记的 frontmatter 与标题层级；索引页/导图/概念页不参与链接。
+
+    非 UTF-8 或读盘失败只跳过这一篇：交由 on_error 留痕（默认仅告警），
+    不能因为 vault 里混入一个坏文件就让全量刷新/索引中断。
+    """
     try:
         text = _io_path(path).read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError) as exc:
+        if on_error is not None:
+            on_error(path, exc)
+        else:
+            logger.warning("读取笔记失败，已跳过: %s（%s）", path, exc)
         return None
     meta, body = split_frontmatter(text)
     if meta.get("type") in (MOC_TYPE, MINDMAP_TYPE, CONCEPT_TYPE):
@@ -658,7 +763,7 @@ def refresh_course_index(
 
     target = _course_index_path(course, settings)
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
-    _io_path(target).write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    storage.atomic_write_text(_io_path(target), "\n".join(lines).rstrip() + "\n")
     logger.info("课程索引已更新: %s（%d 篇）", target, len(entries))
     return target
 
@@ -701,7 +806,7 @@ def refresh_overview(settings: Settings, records: list[linker.NoteRecord] | None
 
     target = settings.vault_dir / "课程总览.md"
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
-    _io_path(target).write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    storage.atomic_write_text(_io_path(target), "\n".join(lines).rstrip() + "\n")
     logger.info("课程总览已更新: %s（%d 门课程）", target, total_courses)
     return target
 
@@ -882,7 +987,12 @@ def refresh_links(settings: Settings, vault_dir: Path | None = None) -> int:
     这里统一做一次全量重算，保证结果与处理顺序无关、也不留人工补刀。
     """
     vault = Path(vault_dir or settings.vault_dir)
-    records = collect_note_records(vault)
+
+    def _record_scan_error(path: Path, exc: Exception) -> None:
+        failure_log.record(settings, path, None, "refresh_links", exc)
+        logger.warning("读取笔记失败，已跳过: %s（%s）", path.name, exc)
+
+    records = collect_note_records(vault, on_error=_record_scan_error)
     if not records:
         return 0
 
@@ -904,7 +1014,7 @@ def refresh_links(settings: Settings, vault_dir: Path | None = None) -> int:
                 ) + "\n"
             body = _append_trailing(body, note)
             if body != _io_path(record.path).read_text(encoding="utf-8"):
-                _io_path(record.path).write_text(body, encoding="utf-8")
+                storage.atomic_write_text(_io_path(record.path), body)
                 updated += 1
         except Exception as exc:  # 单篇失败继续刷新其余笔记
             failure_log.record(settings, record.path, None, "refresh_links", exc)
@@ -914,15 +1024,43 @@ def refresh_links(settings: Settings, vault_dir: Path | None = None) -> int:
     return updated
 
 
+class RebuildResult(list[Path]):
+    """已归档路径列表；同时携带输入总数与失败数，区分空输入和全部失败。"""
+
+    def __init__(self, outputs: Iterable[Path] = (), *, total: int = 0, failed: int = 0) -> None:
+        super().__init__(outputs)
+        self.total = int(total)
+        self.failed = int(failed)
+
+    @property
+    def updated(self) -> int:
+        return len(self)
+
+    @property
+    def empty_input(self) -> bool:
+        return self.total == 0
+
+    @property
+    def all_failed(self) -> bool:
+        return self.total > 0 and self.updated == 0 and self.failed >= self.total
+
+
 @_vault_write_locked
-def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
-    """把已有 Markdown 产物重新归档进 vault（用于离线验证，不调用模型）。"""
+def rebuild_vault(notes_dir: Path, settings: Settings) -> RebuildResult:
+    """把已有 Markdown 产物重新归档进 vault（用于离线验证，不调用模型）。
+
+    目录不存在抛 FileNotFoundError；目录存在但没有 *.md 时返回 total=0，
+    由入口层给出中文提示并非零退出。单篇失败继续处理其余笔记。
+    """
     notes_dir = Path(notes_dir)
     if not notes_dir.is_dir():
         raise FileNotFoundError(f"待重建目录不存在: {notes_dir}")
 
+    entries = sorted(_scan_root(notes_dir).rglob("*.md"))
+    total = len(entries)
     outputs: list[Path] = []
-    for entry in sorted(_scan_root(notes_dir).rglob("*.md")):
+    failed = 0
+    for entry in entries:
         md = _logical_path(entry)
         try:
             note, fm = parse_markdown_note(md)
@@ -949,8 +1087,28 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
 
             outputs.append(archive_note(note, meta, settings, document=document, filename_hint=md.stem))
         except Exception as exc:
+            # 单篇失败只降级：留痕后继续，不能中断整批重建
+            failed += 1
+            failure_log.record(settings, md, None, "rebuild_vault", exc)
             logger.error("重建失败 %s: %s", md.name, exc)
-    logger.info("离线重建完成：%d/%d 篇", len(outputs), len(list(notes_dir.rglob("*.md"))))
+    if total == 0:
+        logger.warning("未找到可重建的笔记：%s 下没有 Markdown 文件，请先导入并生成笔记", notes_dir)
+    elif not outputs:
+        logger.error(
+            "离线重建全部失败：0/%d 篇成功（失败 %d 篇，明细见 %s）",
+            total,
+            failed,
+            settings.failure_log,
+        )
+    else:
+        detail = f"，明细见 {settings.failure_log}" if failed else ""
+        logger.info(
+            "离线重建完成：%d/%d 篇成功（失败 %d 篇%s）",
+            len(outputs),
+            total,
+            failed,
+            detail,
+        )
 
     if settings.link_enabled and outputs:
         try:
@@ -958,7 +1116,7 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> list[Path]:
         except Exception as exc:
             failure_log.record(settings, notes_dir, None, "refresh_links", exc)
             logger.warning("双链全量刷新失败（不影响已归档笔记）: %s", exc)
-    return outputs
+    return RebuildResult(outputs, total=total, failed=failed)
 
 
 def main() -> int:
@@ -971,11 +1129,12 @@ def main() -> int:
 
     settings = Settings.from_env()
     settings.output_dir = args.output_dir
+    storage.configure_write_retries_from_settings(settings)
     setup_logging(settings.log_level)
     settings.ensure_dirs()
 
-    rebuild_vault(args.notes_dir, settings)
-    return 0
+    result = rebuild_vault(args.notes_dir, settings)
+    return 0 if result.updated else 1 if result.total else 3
 
 
 if __name__ == "__main__":

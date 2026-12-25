@@ -1,0 +1,50 @@
+COMMAND: version & repository state checks (release/0.3.0 stage6)
+STARTED: 2026-12-21T02:13:27+08:00
+=== VERSION files ===
+0.3.0
+=== VERSION mentions in docs (spot) ===
+43:当前版本：**v0.3.0**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.3.0`）；
+47:**当前版本 v0.3.0**
+51:| 版本源 | `VERSION` = `0.3.0` |
+=== tracked bundles / sensitive files ===
+(none tracked)
+tracked_bundle_count=0
+=== worktree sensitive scan ===
+(no key-like tracked files)
+=== tags ===
+v0.1.2
+=== main/tag HEAD ===
+致命错误：有歧义的参数 'main'：未知的版本或路径不存在于工作区中。
+使用 '--' 来分隔版本和路径，例如：
+'git <命令> [<版本>...] -- [<文件>...]'
+main
+fc4aa2a55fc3ef962699f347a6ac377e7dab915f	refs/tags/v0.1.0
+febaec549db0227930271ce15bc1a56ae37af313	refs/tags/v0.1.0^{}
+5fc9695aa3b4dd7e44e829b7d85924ec59b65533	refs/tags/v0.1.1
+f88dd9eb3000130bab97df73735301c00cb378cc	refs/tags/v0.1.1^{}
+99ac92461dc1581b52fab319d88116e1d3acfeff	refs/tags/v0.1.2
+87b84c1a5cb99fc42bc89103524aa23f9ff90dff	refs/tags/v0.1.2^{}
+=== branch state ===
+?? docs/evidence/stage6-boundary-cases.log
+?? docs/evidence/stage6-ci-ubuntu-replica.log
+?? docs/evidence/stage6-demo-mock.log
+?? docs/evidence/stage6-html-check.log
+?? docs/evidence/stage6-pytest.log
+?? docs/evidence/stage6-rebuild-vault.log
+?? docs/evidence/stage6-refresh-links.log
+?? docs/evidence/stage6-storage-concurrency.log
+?? docs/evidence/stage6-version-privacy.log
+?? tests/test_v03_stage6.py
+refs/heads/release/0.3.0
+FINISHED: 2026-12-21T02:13:27+08:00
+=== remote branch heads (ls-remote) ===
+87b84c1a5cb99fc42bc89103524aa23f9ff90dff	HEAD
+171f2b0d5d2d669d8a04d861f4f6f972ba1e8d51	refs/heads/feat/v0.2
+0c69fc0571baf7df2cf76ce8ebe642f01a1f23c0	refs/heads/feat/v0.2-data
+57b590007954b5ff868fe0ab6751cd99b89838d0	refs/heads/feat/v0.2-materials
+a507d069d0e2a3a27133553118527a0d86efc7a9	refs/heads/feat/v0.2-submit
+49c367705edd73de4df81c4d8dc18e29013a9cc3	refs/heads/feat/v0.2-ui
+87b84c1a5cb99fc42bc89103524aa23f9ff90dff	refs/heads/main
+f3081d45e016708283d98ed8e8320308b941c217	refs/heads/release/0.3.0
+908fd17f33bb91270abca278ec08341aa12064e4	refs/heads/test/v0.3-integration
+3a061265a7de015168d7d8f64c84528a09588d9a	refs/heads/trae/agent-30645adc400123f5

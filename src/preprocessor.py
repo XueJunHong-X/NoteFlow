@@ -18,6 +18,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from src import storage
+
 logger = logging.getLogger(__name__)
 
 # 超过该角度多半不是纸张倾斜（而是整页旋转），交给人工处理，避免误矫正
@@ -27,7 +29,7 @@ MIN_SKEW_DEG = 0.3
 
 def read_image(path: Path) -> np.ndarray:
     """读取图片，按 EXIF 方向自动转正。用 Pillow 打开以兼容中文路径。"""
-    with Image.open(path) as img:
+    with Image.open(storage._extended_path(Path(path))) as img:
         img = ImageOps.exif_transpose(img).convert("RGB")
         return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
@@ -140,15 +142,16 @@ def preprocess_image(
     gray = resize_max_side(gray, max_side)
 
     output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    storage._extended_path(output_dir).mkdir(parents=True, exist_ok=True)
     # 预处理产物是中间文件，同名直接覆盖，重复运行不会堆出一串副本
     target = output_dir / f"{source.stem}.jpg"
 
-    # 用 imencode + tofile，避免 cv2.imwrite 不支持非 ASCII 路径的问题
+    # 用 imencode + Python 文件句柄写入，避免 cv2.imwrite 不支持非 ASCII 及扩展路径的问题
     ok, buffer = cv2.imencode(".jpg", gray, [int(cv2.IMWRITE_JPEG_QUALITY), jpeg_quality])
     if not ok:
         raise RuntimeError(f"图片编码失败: {source}")
-    buffer.tofile(str(target))
+    with open(storage._extended_path(target), "wb") as handle:
+        handle.write(buffer.tobytes())
 
     logger.info("预处理完成: %s -> %s", source.name, target)
     return target

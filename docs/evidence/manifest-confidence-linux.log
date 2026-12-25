@@ -1,0 +1,3 @@
+0eebcb6a364f0600.json {'status': 'done', 'recognition_mode': 'mock', 'app_version': '0.3.0', 'pages': [(1, 'unsupported', 'offline-sample')]}
+8760af680ba1e20a.json {'status': 'done', 'recognition_mode': 'mock', 'app_version': '0.3.0', 'pages': [(1, 'unsupported', 'offline-sample')]}
+MANIFEST_ASSERTIONS=PASS

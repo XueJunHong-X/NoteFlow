@@ -127,7 +127,7 @@ class ExportDialog(tk.Toplevel):
             highlightbackground=T.BORDER_STRONG,
             highlightcolor=T.ACCENT,
             selectbackground=T.ACCENT_SOFT,
-            selectforeground=T.ACCENT,
+            selectforeground=T.ACCENT_HOVER,
             font=T.f(9),
         )
         self.listbox.grid(row=0, column=0, sticky="ew")
@@ -139,8 +139,8 @@ class ExportDialog(tk.Toplevel):
             body,
             text="默认选中最近处理的一篇。导出单篇 .md 选一篇；选多篇时会导出到同一个文件夹。",
             bg=T.CARD,
-            fg=T.MUTED_LIGHT,
-            font=T.f(8),
+            fg=T.INK_SOFT,
+            font=T.f(9),
             anchor="w",
             justify="left",
             wraplength=T.px(650),

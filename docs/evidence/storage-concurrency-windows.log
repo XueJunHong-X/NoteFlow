@@ -1,0 +1,15 @@
+﻿NoteFlow Windows 并发写盘 10 轮（tests/test_storage.py）
+时间: 2026-12-24 20:55:14
+
+run 01: 14 passed in 0.69s  [PASS]
+run 02: 14 passed in 0.65s  [PASS]
+run 03: 14 passed in 0.63s  [PASS]
+run 04: 14 passed in 0.72s  [PASS]
+run 05: 14 passed in 1.66s  [PASS]
+run 06: 14 passed in 0.70s  [PASS]
+run 07: 14 passed in 0.78s  [PASS]
+run 08: 14 passed in 0.65s  [PASS]
+run 09: 14 passed in 0.69s  [PASS]
+run 10: 14 passed in 0.69s  [PASS]
+
+合计: 10 轮中失败 0 轮

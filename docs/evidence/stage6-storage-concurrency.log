@@ -1,0 +1,14 @@
+COMMAND: for i in 1..10: .venv/bin/python -m pytest tests/test_storage.py -q
+STARTED: 2026-12-21T02:10:04+08:00
+round 1: exit=0 14 passed in 0.10s
+round 2: exit=0 14 passed in 0.10s
+round 3: exit=0 14 passed in 0.10s
+round 4: exit=0 14 passed in 0.10s
+round 5: exit=0 14 passed in 0.11s
+round 6: exit=0 14 passed in 0.11s
+round 7: exit=0 14 passed in 0.10s
+round 8: exit=0 14 passed in 0.10s
+round 9: exit=0 14 passed in 0.10s
+round 10: exit=0 14 passed in 0.11s
+PASSED_ROUNDS=10/10
+FINISHED: 2026-12-21T02:10:08+08:00

@@ -6,41 +6,45 @@
 <title>NoteFlow 前后对比 · 手写笔记 → 结构化笔记</title>
 <style>
 :root {
-  --ink: #101828; --muted: #5b6478; --line: #e5e9f2; --bg: #f6f8fc;
-  --card: #ffffff; --accent: #2563eb;
+  /* v0.2 暖纸视觉令牌，与桌面端 theme.py 保持一致 */
+  --ink:#1B2333; --ink-soft:#465064; --muted:#8A8172;
+  --line:#E6E1D5; --line-strong:#D8D0C2; --bg:#F6F3EE; --card:#FFFDF8;
+  --accent:#2F6BFF; --accent-hover:#1F55E0; --accent-soft:#EAF0FF;
+  --success:#12B76A; --warn:#D97706; --danger:#D92D20;
+  --radius-sm:10px; --radius:14px; --radius-lg:20px; --radius-pill:999px;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0; padding: 48px 24px 72px; background: var(--bg); color: var(--ink);
-  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
   line-height: 1.7;
 }
 .wrap { max-width: 1180px; margin: 0 auto; }
 .hero { margin-bottom: 40px; }
 .eyebrow {
-  display: inline-block; padding: 4px 12px; border-radius: 999px; background: #e8efff;
-  color: #1d4ed8; font-size: 12px; letter-spacing: .08em; font-weight: 600;
+  display: inline-block; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--accent-soft);
+  color: var(--accent-hover); font-size: 12px; letter-spacing: .08em; font-weight: 600;
 }
 h1 { font-size: 40px; line-height: 1.25; margin: 16px 0 12px; letter-spacing: -.02em; }
 h1 span { color: var(--accent); }
 .lede { font-size: 17px; color: var(--muted); max-width: 760px; margin: 0 0 24px; }
 .stats { display: flex; flex-wrap: wrap; gap: 10px; }
 .stat {
-  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm);
   padding: 10px 16px; font-size: 13px; color: var(--muted);
 }
 .stat b { color: var(--ink); font-size: 15px; }
 .pipeline {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 18px 22px; margin: 32px 0 48px;
 }
 .pipeline .step { font-size: 13px; font-weight: 600; }
 .pipeline .step em { display: block; font-style: normal; font-weight: 400; color: var(--muted); font-size: 12px; }
-.pipeline .arrow { color: #b8c2d6; }
+.pipeline .arrow { color: var(--line-strong); }
 .case {
-  background: var(--card); border: 1px solid var(--line); border-radius: 20px;
-  padding: 28px; margin-bottom: 32px; box-shadow: 0 1px 2px rgba(16,24,40,.04);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  padding: 28px; margin-bottom: 32px; box-shadow: 0 1px 2px rgba(27,35,51,.04);
 }
 .case-head { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 22px; }
 .case-head h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.01em; }
@@ -48,42 +52,42 @@ h1 span { color: var(--accent); }
 .caption { margin: 0; color: var(--muted); font-size: 13px; }
 .case-meta { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .chip, .tag {
-  font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
-  color: var(--muted); background: #fafbfe;
+  font-size: 12px; padding: 3px 10px; border-radius: var(--radius-pill); border: 1px solid var(--line);
+  color: var(--muted); background: #FBF7EF;
 }
-.tag { color: var(--accent); border-color: #dbe5ff; background: #f2f6ff; }
+.tag { color: var(--accent); border-color: rgba(47,107,255,.28); background: var(--accent-soft); }
 .compare { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 24px; align-items: start; }
 @media (max-width: 900px) { .compare { grid-template-columns: 1fr; } h1 { font-size: 30px; } }
-.panel { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: #fcfdff; }
+.panel { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; background: var(--card); }
 .panel-label { font-size: 11px; letter-spacing: .1em; font-weight: 700; color: var(--muted); margin-bottom: 12px; }
-.panel.before { background: #fbfbfc; }
-.shot { margin: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.panel.before { background: #F8F3EA; }
+.shot { margin: 0; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line); background: var(--card); }
 .shot img { width: 100%; display: block; }
 .thumb { margin: 14px 0 0; }
-.thumb img { width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+.thumb img { width: 100%; border-radius: var(--radius-sm); border: 1px solid var(--line); }
 .thumb figcaption { font-size: 11px; color: var(--muted); margin-top: 6px; }
-.note { font-size: 12px; color: #a8483f; margin: 12px 0 0; }
+.note { font-size: 12px; color: var(--danger); margin: 12px 0 0; }
 .md h2 { font-size: 17px; margin: 18px 0 6px; }
 .md h2:first-child { margin-top: 0; }
 .md h3 { font-size: 15px; margin: 14px 0 4px; }
 .md h4 { font-size: 13px; margin: 12px 0 4px; color: var(--muted); }
 .md p { margin: 2px 0; font-size: 14px; }
-.md strong { background: linear-gradient(transparent 62%, #ffe9a8 62%); padding: 0 1px; }
+.md strong { background: linear-gradient(transparent 62%, rgba(217,119,6,.22) 62%); padding: 0 1px; }
 .md ul { margin: 6px 0 0; padding-left: 20px; }
 .md li { font-size: 13px; color: var(--muted); }
-.md blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--accent); background: #f6f9ff; font-size: 13px; color: var(--muted); }
+.md blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--accent); background: rgba(47,107,255,.07); font-size: 13px; color: var(--muted); }
 .wikilink { color: var(--accent); border-bottom: 1px dashed currentColor; }
-.math { font-family: "Cambria Math", Georgia, serif; background: #f4f6fb; padding: 0 4px; border-radius: 4px; }
+.math { font-family: "Cambria Math", Georgia, serif; background: #F4EFE6; padding: 0 4px; border-radius: 4px; }
 .mindmap-wrap { margin-top: 20px; border-top: 1px dashed var(--line); padding-top: 14px; }
 .mindmap-title { font-size: 11px; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
 .mindmap text { font-family: inherit; }
-.mm-root { fill: #fff; font-size: 12px; font-weight: 600; }
-.mm-node { fill: #1f2937; font-size: 12px; font-weight: 600; }
-.mm-leaf { fill: #5b6478; font-size: 11px; }
+.mm-root { fill: var(--card); font-size: 12px; font-weight: 600; }
+.mm-node { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.mm-leaf { fill: var(--muted); font-size: 11px; }
 .raw { margin-top: 16px; }
 .raw summary { cursor: pointer; font-size: 12px; color: var(--accent); }
 .raw pre {
-  background: #0f172a; color: #d6e2ff; padding: 14px; border-radius: 10px;
+  background: var(--ink); color: var(--accent-soft); padding: 14px; border-radius: var(--radius-sm);
   font-size: 12px; line-height: 1.6; overflow-x: auto; margin-top: 10px;
 }
 footer { margin-top: 40px; font-size: 12px; color: var(--muted); }
@@ -120,7 +124,7 @@ footer p { margin: 4px 0; }
   </div>
 
   
-    <section class="case" style="--accent:#2563eb">
+    <section class="case" style="--accent:#2F6BFF">
       <header class="case-head">
         <div>
           <h2>Biology - Photosynthesis</h2>
@@ -159,16 +163,16 @@ footer p { margin: 4px 0; }
           <div class="mindmap-wrap">
             <div class="mindmap-title">思维导图（Mermaid，本地生成）</div>
             <svg class="mindmap" viewBox="0 0 640 264" width="100%" role="img" aria-label="思维导图">
-<path d="M 186 63 C 280.0 63, 280.0 109, 374 109" fill="none" stroke="#c9d3e4" stroke-width="1.6" />
-<path d="M 186 63 C 280.0 63, 280.0 155, 374 155" fill="none" stroke="#c9d3e4" stroke-width="1.6" />
-<path d="M 186 63 C 280.0 63, 280.0 201, 374 201" fill="none" stroke="#c9d3e4" stroke-width="1.6" />
-<rect x="174" y="46" rx="17" ry="17" width="170" height="34" fill="#2563eb" />
+<path d="M 186 63 C 280.0 63, 280.0 109, 374 109" fill="none" stroke="#D8D0C2" stroke-width="1.6" />
+<path d="M 186 63 C 280.0 63, 280.0 155, 374 155" fill="none" stroke="#D8D0C2" stroke-width="1.6" />
+<path d="M 186 63 C 280.0 63, 280.0 201, 374 201" fill="none" stroke="#D8D0C2" stroke-width="1.6" />
+<rect x="174" y="46" rx="17" ry="17" width="170" height="34" fill="#2F6BFF" />
 <text x="259" y="68" text-anchor="middle" class="mm-root">Biology - Photosynthesis</text>
-<rect x="374" y="95" rx="8" ry="8" width="168" height="28" fill="#ffffff" stroke="#dfe6f2" />
+<rect x="374" y="95" rx="8" ry="8" width="168" height="28" fill="#FFFDF8" stroke="#E6E1D5" />
 <text x="458.0" y="113" text-anchor="middle" class="mm-node">Light reaction</text>
-<rect x="374" y="141" rx="8" ry="8" width="168" height="28" fill="#ffffff" stroke="#dfe6f2" />
+<rect x="374" y="141" rx="8" ry="8" width="168" height="28" fill="#FFFDF8" stroke="#E6E1D5" />
 <text x="458.0" y="159" text-anchor="middle" class="mm-node">Dark reaction （Calvin cycle）</text>
-<rect x="374" y="187" rx="8" ry="8" width="168" height="28" fill="#ffffff" stroke="#dfe6f2" />
+<rect x="374" y="187" rx="8" ry="8" width="168" height="28" fill="#FFFDF8" stroke="#E6E1D5" />
 <text x="458.0" y="205" text-anchor="middle" class="mm-node">Exam tip</text>
 </svg>
           </div>
@@ -222,7 +226,7 @@ mindmap
     </section>
     
 
-    <section class="case" style="--accent:#0f9d76">
+    <section class="case" style="--accent:var(--success)">
       <header class="case-head">
         <div>
           <h2>Calculus - Limits</h2>
@@ -256,16 +260,16 @@ mindmap
           <div class="mindmap-wrap">
             <div class="mindmap-title">思维导图（Mermaid，本地生成）</div>
             <svg class="mindmap" viewBox="0 0 640 264" width="100%" role="img" aria-label="思维导图">
-<path d="M 186 63 C 280.0 63, 280.0 109, 374 109" fill="none" stroke="#c9d3e4" stroke-width="1.6" />
-<path d="M 186 63 C 280.0 63, 280.0 155, 374 155" fill="none" stroke="#c9d3e4" stroke-width="1.6" />
-<path d="M 186 63 C 280.0 63, 280.0 201, 374 201" fill="none" stroke="#c9d3e4" stroke-width="1.6" />
-<rect x="174" y="46" rx="17" ry="17" width="170" height="34" fill="#0f9d76" />
+<path d="M 186 63 C 280.0 63, 280.0 109, 374 109" fill="none" stroke="#D8D0C2" stroke-width="1.6" />
+<path d="M 186 63 C 280.0 63, 280.0 155, 374 155" fill="none" stroke="#D8D0C2" stroke-width="1.6" />
+<path d="M 186 63 C 280.0 63, 280.0 201, 374 201" fill="none" stroke="#D8D0C2" stroke-width="1.6" />
+<rect x="174" y="46" rx="17" ry="17" width="170" height="34" fill="#12B76A" />
 <text x="259" y="68" text-anchor="middle" class="mm-root">Calculus - Limits</text>
-<rect x="374" y="95" rx="8" ry="8" width="168" height="28" fill="#ffffff" stroke="#dfe6f2" />
+<rect x="374" y="95" rx="8" ry="8" width="168" height="28" fill="#FFFDF8" stroke="#E6E1D5" />
 <text x="458.0" y="113" text-anchor="middle" class="mm-node">Definition</text>
-<rect x="374" y="141" rx="8" ry="8" width="168" height="28" fill="#ffffff" stroke="#dfe6f2" />
+<rect x="374" y="141" rx="8" ry="8" width="168" height="28" fill="#FFFDF8" stroke="#E6E1D5" />
 <text x="458.0" y="159" text-anchor="middle" class="mm-node">Two important limits</text>
-<rect x="374" y="187" rx="8" ry="8" width="168" height="28" fill="#ffffff" stroke="#dfe6f2" />
+<rect x="374" y="187" rx="8" ry="8" width="168" height="28" fill="#FFFDF8" stroke="#E6E1D5" />
 <text x="458.0" y="205" text-anchor="middle" class="mm-node">Common mistake</text>
 </svg>
           </div>
@@ -317,7 +321,7 @@ mindmap
   <footer>
     <p>素材说明：本页只使用仓库内的合成样例图（tests/sample_images/sample_note_01|02.png），不含任何个人笔记内容。</p>
     <p>结果来源：右侧 Markdown 与思维导图直接读取演示产物 <code>output/demo/vault</code> 下的真实文件，未做二次改写。</p>
-    <p>复现方式：双击桌面版 <code>NoteFlow.exe</code> → 点「用内置样例演示（离线）」，即可得到同样的 vault（源码方式：<code>python demo.py</code>）。</p>
+    <p>复现方式：双击桌面版 <code>NoteFlow.exe</code> → 点「离线演示」，即可得到同样的 vault（源码方式：<code>python demo.py</code>）。</p>
   </footer>
 </div>
 </body>

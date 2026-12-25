@@ -8,7 +8,9 @@
 2. 检查 NOTEFLOW_API_KEY —— 有 Key 走真实识别，没有 Key 自动切到离线示例，
    不会一上来就报错退出；
 3. 处理 tests/sample_images/ 里的合成样例图（也可以 --input 换成自己的目录）；
-4. 输出结构化 Markdown、课程索引、课程总览、Mermaid 思维导图、跨笔记双链。
+4. 输出结构化 Markdown、课程索引、课程总览、Mermaid 思维导图、跨笔记双链；
+5. 为每个来源文件写 output/manifests/<source_id>.json（schema 2：pages / confidence /
+   model / app_version）。当前识别契约不返回置信度，confidence 明确记为 unsupported。
 
 模式说明：
 - 在线模式：调用多模态模型真实识别（需要 NOTEFLOW_API_KEY）。
@@ -48,6 +50,9 @@ REQUIRED_IMPORTS = (
 )
 
 BAR = "=" * 68
+
+# 离线示例没有调用模型；当前真实识别契约同样不返回置信度。
+MOCK_MODEL = "offline-sample"
 
 
 def _fail(message: str) -> int:
@@ -126,7 +131,17 @@ def _process_file(source: Path, settings: Any, mode: str, max_pages: int) -> tup
     这里额外打印舞台提示，并让离线模式复用内置结果。
     """
     from config import DOCUMENT_EXTENSIONS
-    from src import failure_log, loader, organizer, preprocessor, recognizer
+    from src import contracts, failure_log, loader, manifest, organizer, preprocessor, recognizer, storage
+
+    started_at = datetime.now().isoformat(timespec="seconds")
+    try:
+        source_id = manifest.source_id_for(source)
+    except OSError:
+        source_id = ""
+    try:
+        source_sha256 = storage.sha256_file(source)
+    except OSError:
+        source_sha256 = ""
 
     started = time.time()
     pages = loader.load_pages(
@@ -145,6 +160,9 @@ def _process_file(source: Path, settings: Any, mode: str, max_pages: int) -> tup
 
     print(f"\n[{source.name}] 共 {len(pages)} 页" + (f"（原文档 {total} 页，--max-pages 截断）" if len(pages) < total else ""))
     ok = failed = 0
+    outputs: list[Path] = []
+    page_records: list[contracts.PageRecord] = []
+    page_model = MOCK_MODEL if mode == "mock" else settings.model
 
     for page in pages:
         stage = "preprocess"
@@ -197,12 +215,55 @@ def _process_file(source: Path, settings: Any, mode: str, max_pages: int) -> tup
             )
             print(f" 完成（{time.time() - page_started:.1f}s）")
             print(f"  │    -> {output.relative_to(settings.output_dir)}")
+            outputs.append(output)
+            page_records.append(
+                contracts.PageRecord(
+                    index=page.index,
+                    note=str(output),
+                    # 模型未返回置信度：真实与离线都明确标为不支持，不填占位数值
+                    confidence=contracts.CONFIDENCE_UNSUPPORTED,
+                    model=page_model,
+                )
+            )
             ok += 1
         except Exception as exc:  # 单页失败跳过，不影响后续页面与文件
             failed += 1
+            page_records.append(
+                contracts.PageRecord(index=page.index, status=contracts.STATUS_FAILED, model=page_model)
+            )
             failure_log.record(settings, source, page.index, stage, exc)
             print(f" 失败（已记录到 failures.jsonl）：{exc}")
 
+    processed = len(pages)
+    if processed > 0 and ok == 0:
+        status = contracts.STATUS_FAILED
+    elif failed or ok < total:
+        status = contracts.STATUS_PARTIAL
+    elif not outputs:
+        status = contracts.STATUS_FAILED
+    else:
+        status = contracts.STATUS_DONE
+    manifest_path = None
+    if source_id:
+        manifest_path = manifest.write_manifest(
+            settings.output_dir,
+            source,
+            source_id=source_id,
+            source_type=source_type,
+            recognition_mode="mock" if mode == "mock" else "real",
+            pages_total=total,
+            pages_ok=ok,
+            pages_failed=failed,
+            status=status,
+            started_at=started_at,
+            vault_dir=str(settings.vault_dir),
+            notes=[str(path) for path in outputs if path.suffix.lower() == ".md"],
+            source_sha256=source_sha256,
+            pages=page_records,
+            model=page_model,
+        )
+    if manifest_path:
+        print(f"  └─ 清单：{manifest_path}（状态 {status}）")
     print(f"  └─ {source.name} 完成，用时 {time.time() - started:.1f}s")
     return ok, failed
 
@@ -241,14 +302,23 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    # 与 gui.py --selftest 一致：CI Windows runner 默认 cp1252 控制台不能直接编码中文
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="backslashreplace")
+            except Exception:
+                pass
+
     args = _parse_args()
     _check_python()
     _check_dependencies()
 
     from config import Settings, setup_logging
-    from src import onedrive
+    from src import onedrive, storage
 
     settings = Settings.from_env()
+    storage.configure_write_retries_from_settings(settings)
     settings.output_dir = args.out.expanduser().resolve()
     settings.log_level = "WARNING"  # 演示只用中文舞台提示，底层日志降噪
     if args.no_links:
@@ -321,7 +391,10 @@ def main() -> int:
     for index, step in enumerate(steps, start=1):
         print(f"  {index}. {step}")
     if mode == "mock":
-        print("\n说明：样例是合成英文笔记，课程名推断不出时归档到「未分类」属预期；")
+        print("\n注意：这是离线示例模式，不是真实识别；")
+        print("      当前版本不提供识别置信度，清单 confidence=unsupported，没有用占位数值冒充。")
+        print("      model 字段记为 offline-sample，可据 recognition_mode=mock 区分。")
+        print("      样例是合成英文笔记，课程名推断不出时归档到「未分类」属预期；")
         print("      换成按课程命名的中文笔记（如「高等数学.pdf」）会自动分课程目录。")
     if failed:
         print(f"\n失败明细见：{settings.failure_log}")

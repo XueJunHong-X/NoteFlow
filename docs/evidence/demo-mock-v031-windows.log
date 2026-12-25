@@ -1,0 +1,57 @@
+NoteFlow v0.3.1 Windows 验证证据
+时间: 2026-12-24 06:30:05
+主机: LAPTOP-UTH23QQL  Python: Python 3.12.10
+分支: release/0.3.1 (v0.3.1)
+LongPathsEnabled: 0
+
+====================================================================
+  NoteFlow 一键演示 —— 手写笔记智能整理流水线
+====================================================================
+  运行模式 : 离线示例（不调用模型，0 消耗）
+  输入目录 : D:\Trae Work\Files\Efficiency\tests\sample_images
+  待处理   : 2 个文件 -> sample_note_01.png, sample_note_02.png
+  输出目录 : D:\Trae Work\Files\Efficiency\output\demo
+  Vault    : D:\Trae Work\Files\Efficiency\output\demo\vault
+  离线说明 : 内置示例结果来自本项目对这两张样例图的真实识别记录
+             配好 NOTEFLOW_API_KEY 再跑一次即可得到实时识别结果
+====================================================================
+
+[sample_note_01.png] 共 1 页
+  ├─ 第 1 页：预处理 ... 完成
+  ├─ 第 1 页：识别 ... 完成（3 个章节，1 条关联）
+  ├─ 第 1 页：渲染归档 ... 完成（0.3s）
+  │    -> vault\未分类\Biology - Photosynthesis.md
+  └─ 清单：D:\Trae Work\Files\Efficiency\output\demo\manifests\bbcdfe2b7b5f079b.json（状态 done）
+  └─ sample_note_01.png 完成，用时 0.3s
+
+[sample_note_02.png] 共 1 页
+  ├─ 第 1 页：预处理 ... 完成
+  ├─ 第 1 页：识别 ... 完成（3 个章节，0 条关联）
+  ├─ 第 1 页：渲染归档 ... 完成（0.2s）
+  │    -> vault\未分类\Calculus - Limits.md
+  └─ 清单：D:\Trae Work\Files\Efficiency\output\demo\manifests\47f63dbf474a0efe.json（状态 done）
+  └─ sample_note_02.png 完成，用时 0.2s
+====================================================================
+  演示结束：成功 2 页，失败 0 页，用时 0.6s
+====================================================================
+
+Vault 结构：
+    Biology - Photosynthesis.md
+    Calculus - Limits.md
+    未分类 索引.md
+  课程总览.md
+
+接下来可以：
+  1. 用 Obsidian 打开 vault 目录，看双向链接、索引页和思维导图：
+     D:\Trae Work\Files\Efficiency\output\demo\vault
+  2. 浏览器打开前后对比页：
+     D:\Trae Work\Files\Efficiency\docs\before-after.html
+  3. 换成自己的笔记（需配 Key）：python demo.py --input "D:\我的笔记"
+  4. 常驻监听整个文件夹：python main.py --watch-dir inbox
+
+注意：这是离线示例模式，不是真实识别；
+      当前版本不提供识别置信度，清单 confidence=unsupported，没有用占位数值冒充。
+      model 字段记为 offline-sample，可据 recognition_mode=mock 区分。
+      样例是合成英文笔记，课程名推断不出时归档到「未分类」属预期；
+      换成按课程命名的中文笔记（如「高等数学.pdf」）会自动分课程目录。
+

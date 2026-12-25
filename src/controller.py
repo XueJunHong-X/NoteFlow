@@ -14,12 +14,15 @@
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
+
+from src import contracts, storage
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +50,16 @@ class RunStats:
     files_failed: int = 0
     pages_ok: int = 0
     pages_failed: int = 0
+    skipped: int = 0
 
     @property
     def failed(self) -> int:
         return self.files_failed + self.pages_failed
+
+    @property
+    def failure_text(self) -> str:
+        """失败数的可解释口径，如「1 个文件 / 3 页」。"""
+        return format_failure_count(self.files_failed, self.pages_failed)
 
     def as_dict(self) -> dict[str, int]:
         return {
@@ -58,8 +67,35 @@ class RunStats:
             "files_failed": self.files_failed,
             "pages_ok": self.pages_ok,
             "pages_failed": self.pages_failed,
+            "skipped": self.skipped,
             "failed": self.failed,
         }
+
+
+def format_failure_count(files_failed: int, pages_failed: int) -> str:
+    """把文件失败与页失败拆开，避免出现「4 项失败但面板 3 条」的误导。"""
+    parts: list[str] = []
+    files = max(0, int(files_failed or 0))
+    pages = max(0, int(pages_failed or 0))
+    if files:
+        parts.append(f"{files} 个文件")
+    if pages:
+        parts.append(f"{pages} 页")
+    return " / ".join(parts)
+
+
+def batch_finish_message(stats: RunStats, *, cancelled: bool = False, superseded: bool = False) -> str:
+    """结束状态文案：全失败时明确说「失败」，部分失败时给出可解释的失败数。"""
+    if superseded:
+        return "已切换笔记库，旧任务已停止"
+    if cancelled:
+        return "已停止"
+    if stats.failed:
+        if stats.pages_ok == 0:
+            return "失败"
+        summary = stats.failure_text
+        return f"完成，但有 {summary}失败" if summary else "完成，但有失败"
+    return "完成"
 
 
 def friendly_error(exc: BaseException | None) -> str:
@@ -79,6 +115,8 @@ def friendly_error(exc: BaseException | None) -> str:
         return "账户余额不足或已欠费（402）：请到服务商控制台充值后再试"
 
     if isinstance(exc, PermissionError) or "permission" in lowered or "access is denied" in lowered:
+        if "关闭占用该文件的程序" in text:
+            return "文件被其他程序占用，重试后仍未写入；请关闭 Obsidian/编辑器/杀毒软件后重试（原文件未被替换）"
         return "没有写入权限，请换一个可写的目录"
     if isinstance(exc, FileNotFoundError):
         return "文件不存在或已被移动"
@@ -157,6 +195,40 @@ def test_connection(api_base: str, api_key: str, model: str) -> tuple[bool, str]
     return False, f"连接失败：HTTP {response.status_code} · {body}"
 
 
+UPDATE_API = "https://api.github.com/repos/XueJunHong-X/NoteFlow/releases/latest"
+
+
+def _version_key(text: str) -> tuple[int, ...]:
+    """把 v0.2.1 / 0.2.1-pre 之类统一成可比较的数字元组。"""
+    return tuple(int(chunk) for chunk in re.split(r"[^0-9]+", str(text or "").lstrip("vV")) if chunk)
+
+
+def check_update(current_version: str, api_url: str = UPDATE_API, timeout: int = 8) -> tuple[bool, str]:
+    """查询最新 Release 版本；只提示不下载，失败也只返回说明、不抛异常。"""
+    import json
+    import urllib.request
+
+    request = urllib.request.Request(
+        api_url,
+        headers={"User-Agent": "NoteFlow", "Accept": "application/vnd.github+json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:  # 网络/解析失败都不影响继续使用当前版本
+        return False, f"检查更新失败：{exc.__class__.__name__}（不影响继续使用当前版本）"
+
+    latest = str((payload or {}).get("tag_name") or "").strip()
+    if not latest:
+        return False, "检查更新失败：服务端没有返回版本号"
+    if _version_key(latest) > _version_key(current_version):
+        return True, (
+            f"发现新版本 {latest}（当前 v{current_version}）。\n"
+            "请到 GitHub Releases 页面手动下载；本程序只提示，不会自动下载或安装。"
+        )
+    return False, f"已是最新版本（v{current_version}）。"
+
+
 class Controller:
     """单工作线程的任务编排器。"""
 
@@ -165,6 +237,9 @@ class Controller:
         self._config = None
         self._lock = threading.Lock()
         self._cancel = threading.Event()
+        # 写入闸门：切库 / 重跑时 bump，旧 worker 发现 generation 变化就不再写盘
+        self._gate = storage.WriteGate()
+        self._watch_generation = 0
         self._worker: threading.Thread | None = None
         self._watcher = None
         self._watch_settings = None
@@ -185,11 +260,28 @@ class Controller:
         return self._watching
 
     @property
+    def generation(self) -> int:
+        return self._gate.generation
+
+    @property
     def failures(self) -> list[FailureItem]:
         return list(self._failures)
 
+    def bump_generation(self) -> int:
+        """切库或重跑：返回新 generation，旧 worker 后续写入全部放弃。"""
+        generation = self._gate.bump()
+        logger.info("generation 升到 %d：此前启动的任务不再回写", generation)
+        return generation
+
     def apply_config(self, config) -> None:
+        previous = self._config
         self._config = config
+        if previous is not None:
+            before = str(getattr(previous, "vault_dir", "") or "")
+            after = str(getattr(config, "vault_dir", "") or "")
+            if before != after:
+                # 切库：旧任务再写下去就会把新库覆盖回旧内容
+                self.bump_generation()
 
     def clear_failures(self) -> None:
         self._failures.clear()
@@ -244,28 +336,49 @@ class Controller:
         from src import recognizer
 
         recognizer.reset_concurrency(settings.recognize_concurrency)
+        generation = self.bump_generation()
         self._worker = threading.Thread(
             target=self._batch_worker,
-            args=(paths, settings, offline),
+            args=(paths, settings, offline, generation),
             name="noteflow-batch",
             daemon=True,
         )
         self._worker.start()
         return True
 
-    def _batch_worker(self, paths: list[Path], settings, offline: bool) -> None:
+    def _batch_worker(self, paths: list[Path], settings, offline: bool, generation: int) -> None:
         from main import process_source
+        from src import manifest
 
         started = time.time()
+        started_at = time.strftime("%Y-%m-%dT%H:%M:%S")
         stats = RunStats()
         cancelled = False
+        superseded = False
         last_note = ""
+        note_records: list[contracts.NoteRecord] = []
 
         for index, source in enumerate(paths, start=1):
             if self._cancel.is_set():
                 cancelled = True
                 break
+            if not self._gate.is_current(generation):
+                # 旧 worker：切库 / 重跑已经发生，剩下的文件一律不再写
+                superseded = True
+                logger.info(
+                    "generation 已变化（本任务 %d / 当前 %d），放弃剩余 %d 个文件",
+                    generation,
+                    self._gate.generation,
+                    len(paths) - index + 1,
+                )
+                break
             self._emit("file", {"name": source.name, "index": index, "total": len(paths)})
+
+            if manifest.already_done(settings.output_dir, source):
+                # 同一文件内容已完整处理过：不重复识别，也不重复计费
+                stats.skipped += 1
+                logger.info("已处理完成且内容未变（sha256 一致），跳过: %s", source.name)
+                continue
 
             def progress(src, page, total, stage, error=None, _index=index):
                 self._on_progress(src, page, total, stage, error, stats, _index, len(paths))
@@ -278,6 +391,11 @@ class Controller:
                     progress=progress,
                     should_cancel=self._cancel.is_set,
                 )
+                if not self._gate.is_current(generation):
+                    # 处理期间 generation 变了：结果作废，不再计成功、不再续跑
+                    superseded = True
+                    logger.info("generation 在处理 %s 期间变化，丢弃本次结果", source.name)
+                    break
                 # 整份文件所有页都失败时 outputs 为空；不能算作成功文件
                 if outputs or self._cancel.is_set():
                     stats.files_ok += 1
@@ -285,6 +403,13 @@ class Controller:
                     stats.files_failed += 1
                 if outputs:
                     last_note = str(outputs[-1])
+                    try:
+                        source_id = manifest.source_id_for(source)
+                    except OSError:
+                        source_id = ""
+                    note_records.extend(
+                        contracts.NoteRecord(source_id=source_id, path=str(path)) for path in outputs
+                    )
             except Exception as exc:
                 stats.files_failed += 1
                 self._record_failure(source, None, exc)
@@ -293,6 +418,19 @@ class Controller:
         from src import recognizer
 
         snapshot = recognizer.concurrency_status()
+        batch = contracts.BatchRecord(
+            batch_id=f"{time.strftime('%Y%m%d%H%M%S')}-{generation}",
+            started_at=started_at,
+            finished_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+            files_total=len(paths),
+            files_ok=stats.files_ok,
+            files_failed=stats.files_failed,
+            pages_ok=stats.pages_ok,
+            pages_failed=stats.pages_failed,
+            skipped=stats.skipped,
+            generation=generation,
+            notes=note_records,
+        )
         self._emit(
             "done",
             {
@@ -300,8 +438,10 @@ class Controller:
                 "pages": stats.pages_ok,
                 "files": stats.files_ok,
                 "failed": stats.failed,
+                "failure_text": stats.failure_text,
                 "elapsed": round(time.time() - started, 1),
                 "cancelled": cancelled,
+                "superseded": superseded,
                 "vault": str(settings.vault_dir),
                 "last_note": last_note,
                 "offline": offline,
@@ -310,10 +450,14 @@ class Controller:
                 "min_concurrency": snapshot.get("min_limit", 0),
                 "longest_concurrency": snapshot.get("longest_limit", 0),
                 "concurrency": snapshot.get("max", 0),
+                "batch": batch.as_dict(),
                 **stats.as_dict(),
             },
         )
-        self._finish("已停止" if cancelled else "完成")
+        self._finish(
+            batch_finish_message(stats, cancelled=cancelled, superseded=superseded),
+            stats=stats,
+        )
 
     # ---------------- 内置样例演示 ----------------
 
@@ -343,13 +487,17 @@ class Controller:
         from src import recognizer
 
         recognizer.reset_concurrency(settings.recognize_concurrency)
+        generation = self.bump_generation()
         self._worker = threading.Thread(
-            target=self._sample_worker, args=(samples, settings), name="noteflow-sample", daemon=True
+            target=self._sample_worker,
+            args=(samples, settings, generation),
+            name="noteflow-sample",
+            daemon=True,
         )
         self._worker.start()
         return True
 
-    def _sample_worker(self, samples: Path, settings) -> None:
+    def _sample_worker(self, samples: Path, settings, generation: int) -> None:
         from main import process_source
 
         files = [
@@ -363,6 +511,9 @@ class Controller:
 
         for index, source in enumerate(files, start=1):
             if self._cancel.is_set():
+                break
+            if not self._gate.is_current(generation):
+                logger.info("generation 已变化，演示任务放弃剩余文件")
                 break
             self._emit("file", {"name": source.name, "index": index, "total": len(files)})
 
@@ -389,6 +540,7 @@ class Controller:
                 "pages": stats.pages_ok,
                 "files": stats.files_ok,
                 "failed": stats.failed,
+                "failure_text": stats.failure_text,
                 "elapsed": round(time.time() - started, 1),
                 "cancelled": self._cancel.is_set(),
                 "vault": str(settings.vault_dir),
@@ -397,7 +549,11 @@ class Controller:
                 **stats.as_dict(),
             },
         )
-        self._finish("演示完成")
+        if stats.failed:
+            message = "失败" if stats.pages_ok == 0 else f"演示完成，但有 {stats.failure_text}失败"
+        else:
+            message = "演示完成"
+        self._finish(message, stats=stats)
 
     # ---------------- 监听 ----------------
 
@@ -420,6 +576,7 @@ class Controller:
 
         self._watch_settings = settings
         self._watch_offline = not settings.api_key
+        self._watch_generation = self.bump_generation()
         self._watcher = FolderWatcher(settings, processor=self._watch_processor)
         try:
             self._watcher.start()
@@ -446,6 +603,10 @@ class Controller:
         from main import process_source
 
         settings = self._watch_settings
+        if not self._gate.is_current(self._watch_generation):
+            # 监听启动后切过库 / 重跑过：旧监听不再回写
+            logger.info("generation 已变化，忽略监听到的文件: %s", Path(path).name)
+            return
         stats = RunStats()
         self._emit("file", {"name": Path(path).name, "index": 1, "total": 1, "watch": True})
 
@@ -551,6 +712,7 @@ class Controller:
         )
 
     def _prepare(self, settings, clean_dir: Path | None = None) -> bool:
+        storage.configure_write_retries_from_settings(settings)
         try:
             if clean_dir is not None and clean_dir.exists():
                 shutil.rmtree(clean_dir, ignore_errors=True)
@@ -572,7 +734,18 @@ class Controller:
             self._cancel.clear()
             return True
 
-    def _finish(self, message: str) -> None:
+    def _finish(self, message: str, stats: RunStats | None = None) -> None:
         with self._lock:
             self._busy = False
-        self._emit("state", {"state": "idle", "message": message})
+        payload: dict[str, Any] = {"state": "idle", "message": message}
+        if stats is not None:
+            # 让界面能判断「全失败」并用 DANGER 显示，而不是只看到「完成/空闲」
+            payload.update(
+                {
+                    "failed": stats.failed,
+                    "files_failed": stats.files_failed,
+                    "pages_failed": stats.pages_failed,
+                    "pages_ok": stats.pages_ok,
+                }
+            )
+        self._emit("state", payload)

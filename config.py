@@ -126,6 +126,11 @@ def _env_bool(name: str, default: bool) -> bool:
     return value.strip().lower() not in ("0", "false", "off", "no")
 
 
+def _env_path_list(name: str) -> tuple[str, ...]:
+    value = os.getenv(name) or ""
+    return tuple(item.strip() for item in value.split(os.pathsep) if item.strip())
+
+
 def _env_path(name: str, default: Path) -> Path:
     value = os.getenv(name)
     if value is None or not value.strip():
@@ -186,8 +191,15 @@ class Settings:
     model: str
     request_timeout: int = 60
     max_retries: int = 2
+    # os.replace 遇到 Windows 文件占用时的额外重试次数与退避参数（秒）
+    write_replace_retries: int = 5
+    write_retry_base_delay: float = 0.05
+    write_retry_max_delay: float = 0.4
+    write_retry_jitter: bool = True
     # 识别并发：1=串行，2/4=并行。遇到 429 会自动降到 1，稳定后再逐步升回。
     recognize_concurrency: int = 2
+    # 额外的清理保护目录（真实 vault/output 已自动保护）；多个路径用 os.pathsep 分隔
+    cleanup_protected_roots: tuple[str, ...] = ()
     max_image_side: int = 1800
     jpeg_quality: int = 90
     log_level: str = "INFO"
@@ -278,6 +290,11 @@ class Settings:
             model=_env_str("NOTEFLOW_MODEL", "qwen-vl-max"),
             request_timeout=_env_int("NOTEFLOW_TIMEOUT", 60),
             max_retries=_env_int("NOTEFLOW_MAX_RETRIES", 2),
+            write_replace_retries=max(0, _env_int("NOTEFLOW_WRITE_RETRIES", 5)),
+            write_retry_base_delay=max(0.0, _env_float("NOTEFLOW_WRITE_RETRY_BASE_DELAY", 0.05)),
+            write_retry_max_delay=max(0.0, _env_float("NOTEFLOW_WRITE_RETRY_MAX_DELAY", 0.4)),
+            write_retry_jitter=_env_bool("NOTEFLOW_WRITE_RETRY_JITTER", True),
+            cleanup_protected_roots=_env_path_list("NOTEFLOW_CLEANUP_PROTECTED_ROOTS"),
             recognize_concurrency=_clamp_concurrency(_env_int("NOTEFLOW_CONCURRENCY", 2)),
             max_image_side=_env_int("NOTEFLOW_MAX_IMAGE_SIDE", 1800),
             jpeg_quality=_env_int("NOTEFLOW_JPEG_QUALITY", 90),

@@ -1,0 +1,25 @@
+COMMAND: main.py --rebuild-vault 4 scenarios (release/0.3.0 stage6)
+STARTED: 2026-12-21T02:11:32+08:00
+=== 1. EMPTY DIR (expect exit 3) ===
+02:11:32 [WARNING] src.organizer: 未找到可重建的笔记：/tmp/stage6-rebuild/notes-empty 下没有 Markdown 文件，请先导入并生成笔记
+02:11:32 [ERROR] noteflow: 未找到可重建的笔记：/tmp/stage6-rebuild/notes-empty 中没有 Markdown 文件。请先导入并生成笔记，再执行 --rebuild-vault。
+EMPTY_EXIT=3
+=== 2. MISSING DIR (expect exit 2) ===
+02:11:33 [ERROR] noteflow: 待重建目录不存在: /tmp/stage6-rebuild/does-not-exist
+MISSING_EXIT=2
+=== 3. NORMAL 2 NOTES (expect exit 0, 2/2) ===
+02:11:33 [INFO] src.organizer: 双链全量刷新完成：2/2 篇有变化
+02:11:33 [INFO] noteflow: 重建完成：2/2 篇笔记已归档到 /tmp/stage6-rebuild/vault-two
+NORMAL_EXIT=0
+/tmp/stage6-rebuild/vault-two/高等数学/高等数学 索引.md
+/tmp/stage6-rebuild/vault-two/高等数学/a.md
+/tmp/stage6-rebuild/vault-two/高等数学/b.md
+/tmp/stage6-rebuild/vault-two/课程总览.md
+=== 4. ALL FAILED via blocking file at course dir (expect exit 1) ===
+02:11:34 [ERROR] src.organizer: 离线重建全部失败：0/2 篇成功（失败 2 篇，明细见 /tmp/stage6-rebuild/out-all/failures.jsonl）
+02:11:34 [ERROR] noteflow: 重建全部失败：0/2 篇成功（失败 2 篇）。请查看失败明细：/tmp/stage6-rebuild/out-all/failures.jsonl
+ALL_FAILED_EXIT=1
+=== FAILURES LOG ===
+{"time": "2026-12-21T02:11:34", "source": "/tmp/stage6-rebuild/notes-all/a.md", "page": null, "stage": "rebuild_vault", "error": "FileExistsError: [Errno 17] File exists: '/tmp/stage6-rebuild/vault-all/高等数学'"}
+{"time": "2026-12-21T02:11:34", "source": "/tmp/stage6-rebuild/notes-all/b.md", "page": null, "stage": "rebuild_vault", "error": "FileExistsError: [Errno 17] File exists: '/tmp/stage6-rebuild/vault-all/高等数学'"}
+FINISHED: 2026-12-21T02:11:34+08:00

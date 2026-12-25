@@ -1,0 +1,79 @@
+# NoteFlow Windows 构建工作流
+#
+# 目的：在 GitHub Actions 上真实产出 PyInstaller onedir 安装包 zip，供无 Windows
+# 本机的环境下载验证。只上传 artifact，不创建 Release、不打 tag、不使用 secrets。
+#
+# 构建方式：复用 build.ps1（与本地构建完全同一条命令链），仅通过其现有参数
+# 覆盖产物目录（-DistRoot dist，默认值是本机备赛目录）并跳过其内部 pip 安装
+# （依赖由前置步骤统一安装，便于配合 setup-python 的 pip 缓存）。
+# 产物路径与 build.ps1 一致：<DistRoot>\NoteFlow\NoteFlow.exe（onedir）。
+
+name: Build Windows
+
+on:
+  push:
+    branches: [release/0.3.0, release/0.3.1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows · PyInstaller onedir
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      # shell 必须用 pwsh：build.ps1 为 UTF-8 无 BOM，Windows PowerShell 5.1
+      # （powershell）会按 ANSI 误读中文导致解析错误；pwsh 默认 UTF-8。
+      # 脚本要求 PowerShell 5+，pwsh 7 满足；本地构建不受影响。
+      - name: Build (build.ps1, onedir -> dist/NoteFlow)
+        shell: pwsh
+        run: .\build.ps1 -SkipInstall -DistRoot dist
+
+      - name: Selftest packaged exe
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        # Start-Process -Wait：pwsh 的 & 启动 GUI 子系统 exe 不等待，
+        # $LASTEXITCODE 为空会误判失败（run 50764112629）。以进程退出码为准。
+        run: |
+          $p = Start-Process -FilePath "dist\NoteFlow\NoteFlow.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "打包版自检失败，退出码 $($p.ExitCode)" }
+          Write-Host "SELFTEST_EXIT=$($p.ExitCode)"
+
+      # zip 名与 artifact 名必须跟 VERSION 一致：包内 build.ps1 生成的 latest.json.artifact
+      # 与 scripts/release.ps1 第 1/2/4 项均按 VERSION 拼出 NoteFlow-v<VERSION>-win64.zip。
+      - name: Compress onedir output to versioned win64 zip
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim() -replace '^[vV]', ''
+          $zipName = "NoteFlow-v$version-win64.zip"
+          Write-Host "VERSION = $version -> $zipName"
+          Compress-Archive -Path "dist\NoteFlow" -DestinationPath $zipName -Force
+          $size = [math]::Round((Get-Item $zipName).Length / 1MB, 1)
+          Write-Host "zip 体积: $size MB"
+          "ZIP_BASE=NoteFlow-v$version-win64" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_BASE }}
+          path: ${{ env.ZIP_BASE }}.zip
+          retention-days: 14
+          if-no-files-found: error
