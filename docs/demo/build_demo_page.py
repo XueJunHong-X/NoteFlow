@@ -635,6 +635,54 @@ def _make_huge(target: Path, width: int = 12000, height: int = 8000) -> None:
     cv2.imwrite(str(target), array, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
 
 
+WINDOWS_MEMORY_CAP_KB = 1024 * 1024
+
+# Windows 没有 ulimit -v；用 Job Object 限制子进程提交内存，在同一进程内跑 main.py 触发真实 MemoryError。
+_WINDOWS_MEMCAP_CODE = r"""
+import ctypes, os, runpy, sys
+from ctypes import wintypes as w
+
+class BasicLimits(ctypes.Structure):
+    _fields_ = [
+        ('PerProcessUserTimeLimit', ctypes.c_longlong), ('PerJobUserTimeLimit', ctypes.c_longlong),
+        ('LimitFlags', w.DWORD), ('MinimumWorkingSetSize', ctypes.c_size_t),
+        ('MaximumWorkingSetSize', ctypes.c_size_t), ('ActiveProcessLimit', w.DWORD),
+        ('Affinity', ctypes.c_size_t), ('PriorityClass', w.DWORD), ('SchedulingClass', w.DWORD),
+    ]
+
+class IoCounters(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_ulonglong) for name in (
+        'ReadOperationCount', 'WriteOperationCount', 'OtherOperationCount',
+        'ReadTransferCount', 'WriteTransferCount', 'OtherTransferCount',
+    )]
+
+class ExtLimits(ctypes.Structure):
+    _fields_ = [
+        ('BasicLimitInformation', BasicLimits), ('IoInfo', IoCounters),
+        ('ProcessMemoryLimit', ctypes.c_size_t), ('JobMemoryLimit', ctypes.c_size_t),
+        ('PeakProcessMemoryUsed', ctypes.c_size_t), ('PeakJobMemoryUsed', ctypes.c_size_t),
+    ]
+
+cap_bytes = int(sys.argv[1]) * 1024
+sys.argv = ['main.py'] + sys.argv[2:]
+sys.path.insert(0, os.getcwd())
+k32 = ctypes.windll.kernel32
+k32.CreateJobObjectW.restype = w.HANDLE
+k32.GetCurrentProcess.restype = w.HANDLE
+k32.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+k32.SetInformationJobObject.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD]
+job = k32.CreateJobObjectW(None, None)
+info = ExtLimits()
+info.BasicLimitInformation.LimitFlags = 0x100  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+info.ProcessMemoryLimit = cap_bytes
+if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+    raise ctypes.WinError()
+if not k32.AssignProcessToJobObject(job, k32.GetCurrentProcess()):
+    raise ctypes.WinError()
+runpy.run_path('main.py', run_name='__main__')
+"""
+
+
 def _friendly_from_failure(failure: dict[str, Any] | None) -> str:
     """把 failures.jsonl 里记录的真实异常交给产品自己的 friendly_error 映射。"""
     if not failure:
@@ -879,15 +927,38 @@ def failure_drills(work: Path, t4: dict[str, Any]) -> list[dict[str, Any]]:
     f4b_in = work / "f4b_in"
     _make_reencoded(sample, f4b_in / "sample_note_01.jpg")
     shutil.copy2(huge, f4b_in / huge.name)
-    capped = run(
-        [
-            "bash",
-            "-c",
-            "ulimit -v %d; exec %s main.py --once --mock --watch-dir %s --output-dir %s"
-            % (MEMORY_CAP_KB, shlex.quote(PY), shlex.quote(str(f4b_in)), shlex.quote(str(f4b_out))),
-        ],
-        env=clean_env(),
-    )
+    if os.name == "nt":
+        cap_desc = "%d MB 进程内存上限（Windows Job Object）" % (WINDOWS_MEMORY_CAP_KB // 1024)
+        capped = run(
+            [
+                PY,
+                "-c",
+                _WINDOWS_MEMCAP_CODE,
+                str(WINDOWS_MEMORY_CAP_KB),
+                "--once",
+                "--mock",
+                "--watch-dir",
+                str(f4b_in),
+                "--output-dir",
+                str(f4b_out),
+            ],
+            env=clean_env(),
+        )
+        capped["cmd"] = (
+            "%s -c <Job Object 内存上限封装> main.py --once --mock --watch-dir %s --output-dir %s"
+            % (PY, f4b_in, f4b_out)
+        )
+    else:
+        cap_desc = "%d MB 地址空间上限" % (MEMORY_CAP_KB // 1000)
+        capped = run(
+            [
+                "bash",
+                "-c",
+                "ulimit -v %d; exec %s main.py --once --mock --watch-dir %s --output-dir %s"
+                % (MEMORY_CAP_KB, shlex.quote(PY), shlex.quote(str(f4b_in)), shlex.quote(str(f4b_out))),
+            ],
+            env=clean_env(),
+        )
     failures = _read_failures(f4b_out)
     manifests = _read_manifests(f4b_out)
     f4_record = _failure_record(
@@ -903,8 +974,8 @@ def failure_drills(work: Path, t4: dict[str, Any]) -> list[dict[str, Any]]:
         {
             "id": "huge",
             "title": "超大文件",
-            "trigger": "一张 %.1f MB / %d×%d（约 %d 万像素）的真实大图；先看内存充足时的降级，再在子进程加 %d MB 地址空间上限触发真实 MemoryError。"
-            % (huge_size / 1e6, huge_width, huge_height, round(huge_width * huge_height / 10000), MEMORY_CAP_KB // 1000),
+            "trigger": "一张 %.1f MB / %d×%d（约 %d 万像素）的真实大图；先看内存充足时的降级，再在子进程加 %s触发真实 MemoryError。"
+            % (huge_size / 1e6, huge_width, huge_height, round(huge_width * huge_height / 10000), cap_desc),
             "reason": "单页体积过大导致内存不足，这一页失败并留痕；同批已完成的页照常归档。",
             "product_message": f4_record["friendly_error"],
             "exit_action": "减少同时处理的文件、用 --max-pages 分批，或先压缩后重跑；已完成页保留。",
@@ -1017,7 +1088,8 @@ def render_html(payload: dict[str, Any]) -> str:
     if template.count("__DEMO_DATA__") != 1:
         raise SystemExit("模板里的数据占位符必须且只能出现一次")
     data = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
-    return template.replace("__DEMO_DATA__", data)
+    version = (BASE_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    return template.replace("__APP_VERSION__", version).replace("__DEMO_DATA__", data)
 
 
 def main() -> int:
