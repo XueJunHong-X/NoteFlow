@@ -3,8 +3,9 @@
 - 图片：本身即一页
 - PDF：有文字层且不是整页图片时直接抽取文字（保留段落/换行），
   扫描件、手写翻拍、矢量图页用 PyMuPDF 栅格化后走视觉识别
-- .goodnotes：zip 容器，页内容存放在 attachments/ 下；notes/*.pb 是矢量笔迹，
-  目前不做笔迹渲染，若文档只有笔迹没有可用的页面图片会明确报错
+- .goodnotes：zip 容器，页内容存放在 attachments/ 下，一页可能由多个图片片段组成；
+  按 notes/*.pb 的页对象引用与 index.notes.pb 的页序把同页片段拼接成整页
+  （去白边 / 重叠匹配 / 重复片段丢弃）。矢量笔迹不渲染，只有笔迹没有可用图片时明确报错
 """
 
 from __future__ import annotations
@@ -32,9 +33,14 @@ GOODNOTES_EXT = ".goodnotes"
 DOCUMENT_EXTENSIONS = IMAGE_EXTENSIONS + (".pdf", GOODNOTES_EXT)
 PDF_DPI = 200
 
-# 课件截图通常是 16:9 左右（1.6-1.8），手机翻拍接近 4:3（1.33）；
-# 两者并存时优先取截图，避免同一页识别两遍
-SCREENSHOT_RATIO_RANGE = (1.45, 2.1)
+# 单个图片片段的最小面积；更小的多为页面装饰或空白占位
+PAGE_IMAGE_MIN_AREA = 50_000
+# 拼接后页图的最大宽度，避免超宽片段把整页撑得过大
+COMPOSE_MAX_WIDTH = 2400
+# GoodNotes protobuf 索引里的 GUID（ASCII 存储，可直接正则提取）
+_GUID_PATTERN = re.compile(
+    rb"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
+)
 
 
 @contextlib.contextmanager
@@ -161,7 +167,8 @@ class PageStream:
 def estimate_pages(source: Path) -> tuple[int, int]:
     """快速估算页数与模型调用次数，不做栅格化、不读图。
 
-    图片按 1 页；PDF 按页数；.goodnotes 按 attachments 里的图片条目数粗估。
+    图片按 1 页；PDF 按页数；.goodnotes 优先按页对象（index.notes.pb）数估算，
+    缺页索引时退回 attachments 中的图片附件数。
     有文字层的 PDF 页仍会过一次文本模型，所以调用次数按页数计。
     估算失败时返回 (1, 1)，让界面至少能给出量级。
     """
@@ -176,13 +183,24 @@ def estimate_pages(source: Path) -> tuple[int, int]:
             return pages, pages
         if suffix == GOODNOTES_EXT:
             with zipfile.ZipFile(storage._extended_path(source)) as archive:
-                attachments = [
-                    name
-                    for name in archive.namelist()
-                    if name.startswith("attachments/")
-                    and Path(name).suffix.lower() in (".png", ".jpg", ".jpeg")
-                ]
-            pages = max(len(attachments), 1)
+                # 页数以页对象（index.notes.pb 中的 notes/<GUID>）为准：
+                # 一个 GoodNotes 页可能由多个图片片段拼成，附件数并不等于页数。
+                page_guids = _page_object_order(archive)
+                if page_guids:
+                    pages = len(page_guids)
+                else:
+                    # GoodNotes 附件通常没有扩展名，不能只按后缀统计；读文件头判图片类型
+                    image_count = 0
+                    for name in _ordered_image_entries(archive):
+                        if not name.startswith("attachments/") or name.endswith("/"):
+                            continue
+                        try:
+                            if _detect_kind(archive.read(name)[:8]) in ("png", "jpeg"):
+                                image_count += 1
+                        except KeyError:
+                            continue
+                    pages = image_count
+            pages = max(pages, 1)
             return pages, pages
     except Exception as exc:  # 估算只是提示，读不了就按 1 页算
         logger.debug("估算页数失败 %s: %s", source.name, exc)
@@ -326,6 +344,140 @@ def _move_into_place(source: Path, target: Path) -> None:
         pass
 
 
+def _page_object_order(archive: zipfile.ZipFile) -> list[str]:
+    """页对象顺序：以 index.notes.pb 中的出现顺序为准（GoodNotes 真实页序）。
+
+    附件注册表顺序只是插入顺序，与页面顺序并不同步；这里直接读页索引。
+    """
+    try:
+        data = archive.read("index.notes.pb")
+    except KeyError:
+        return []
+
+    order: list[str] = []
+    seen: set[str] = set()
+    for match in re.finditer(rb"notes/(" + _GUID_PATTERN.pattern + rb")", data):
+        guid = match.group(1).decode("ascii").upper()
+        if guid not in seen:
+            seen.add(guid)
+            order.append(guid)
+    return order
+
+
+def _page_image_refs(
+    archive: zipfile.ZipFile, page_guid: str, image_guids: set[str]
+) -> list[str]:
+    """页对象里按出现顺序引用到的图片附件（同一附件只取一次）。"""
+    try:
+        buf = archive.read(f"notes/{page_guid}")
+    except KeyError:
+        return []
+
+    refs: list[str] = []
+    seen: set[str] = set()
+    for match in _GUID_PATTERN.finditer(buf):
+        guid = match.group(0).decode("ascii").upper()
+        if guid in image_guids and guid not in seen:
+            seen.add(guid)
+            refs.append(guid)
+    return refs
+
+
+def _trim_white_border(img: Image.Image, threshold: int = 246) -> Image.Image:
+    """裁掉四周纯白边，避免拼接后留下大片空白。"""
+    mask = img.convert("L").point(lambda value: 255 if value < threshold else 0)
+    box = mask.getbbox()
+    return img.crop(box) if box else img
+
+
+def _match_overlap(canvas: Image.Image, strip: Image.Image) -> int:
+    """判断新片段与已拼画布的关系。
+
+    返回 -1 表示整条内容已在画布中（直接跳过），>0 表示顶部与画布底部的重叠行数，
+    0 表示无重叠。依赖 cv2 做归一化模板匹配，缺少 cv2 或匹配异常时退化为直接拼接。
+    """
+    try:
+        import cv2
+        import numpy as np
+    except Exception:
+        return 0
+
+    try:
+        canvas_gray = np.asarray(canvas.convert("L"))
+        strip_gray = np.asarray(strip.convert("L"))
+        if canvas_gray.size == 0 or strip_gray.shape[0] < 24:
+            return 0
+        # 纯色片段方差为 0，CCOEFF 会把任意两块纯色判成 1.0（假重复/假重叠），
+        # 这类片段直接按无重叠纵向拼接即可
+        if float(canvas_gray.std()) < 1e-6 or float(strip_gray.std()) < 1e-6:
+            return 0
+
+        if strip_gray.shape[0] <= canvas_gray.shape[0] and strip_gray.shape[1] <= canvas_gray.shape[1]:
+            result = cv2.matchTemplate(canvas_gray, strip_gray, cv2.TM_CCOEFF_NORMED)
+            # 纯色/近纯色片段方差为 0，CCOEFF 会产生 NaN，不能拿 NaN 去比较
+            if np.isfinite(result).any() and float(np.nanmax(result)) >= 0.985:
+                return -1
+
+        band_height = min(160, strip_gray.shape[0] // 3)
+        if (
+            band_height < 24
+            or band_height > canvas_gray.shape[0]
+            or strip_gray.shape[1] > canvas_gray.shape[1]
+        ):
+            return 0
+        result = cv2.matchTemplate(canvas_gray, strip_gray[:band_height], cv2.TM_CCOEFF_NORMED)
+        _, score, _, location = cv2.minMaxLoc(result)
+        if not np.isfinite(score) or score < 0.93:
+            return 0
+        overlap = canvas_gray.shape[0] - location[1]
+        return overlap if band_height < overlap <= strip_gray.shape[0] else 0
+    except Exception as exc:  # 模板匹配只是优化手段，任何异常都退化为直接拼接
+        logger.debug("重叠匹配失败，按无重叠处理: %s", exc)
+        return 0
+
+
+def _compose_page(images: list[Image.Image], stats: dict[str, int]) -> Image.Image:
+    """把同一页的多个片段按页内顺序纵向拼成一张整页图。
+
+    片段来自同一页、纸张比例一致但缩放不同：先统一到最大片段宽度，
+    再按引用顺序纵向对齐；与已拼内容重复的片段整条丢弃，只重叠一部分的裁掉重叠行。
+    """
+    if len(images) == 1:
+        return images[0].convert("RGB")
+
+    target_width = min(max(img.width for img in images), COMPOSE_MAX_WIDTH)
+    canvas: Image.Image | None = None
+    for raw in images:
+        strip = raw.convert("RGB")
+        if strip.width != target_width:
+            strip = strip.resize(
+                (target_width, max(1, round(strip.height * target_width / strip.width))),
+                Image.Resampling.LANCZOS,
+            )
+        strip = _trim_white_border(strip)
+
+        if canvas is None:
+            canvas = strip
+            continue
+
+        overlap = _match_overlap(canvas, strip)
+        if overlap < 0:
+            stats["duplicate_strips"] += 1
+            continue
+        if overlap > 0:
+            strip = strip.crop((0, overlap, strip.width, strip.height))
+            stats["trimmed_strips"] += 1
+            if strip.height < 8:
+                continue
+
+        merged = Image.new("RGB", (target_width, canvas.height + strip.height), "white")
+        merged.paste(canvas, (0, 0))
+        merged.paste(strip, (0, canvas.height))
+        canvas = merged
+
+    return canvas if canvas is not None else images[0].convert("RGB")
+
+
 def _goodnotes_pages(
     source: Path,
     work_dir: Path,
@@ -333,81 +485,110 @@ def _goodnotes_pages(
     text_min_chars: int = 40,
     image_coverage_max: float = 0.2,
 ) -> list[Page]:
-    """从 .goodnotes 的 zip 容器中提取页面图片。
+    """从 .goodnotes 的 zip 容器中按页对象提取并拼接页面。
 
-    GoodNotes 把页面内容放在 attachments/ 下（截图、翻拍照或内嵌 PDF），
-    notes/*.pb 里是矢量笔迹，暂不渲染。优先使用清晰截图，丢弃同一内容的翻拍照。
+    GoodNotes 把一页拆成多个图片附件放在 attachments/ 下。这里以 notes/*.pb 中的
+    附件引用为准，把同一页的片段按顺序拼成一张整页图，页序取 index.notes.pb；
+    缺少页索引时退回附件注册表顺序逐图提取。notes/*.pb 里的矢量笔迹仍不渲染。
     """
     output_dir = _page_dir(source, work_dir)
-    # 清掉上次运行遗留的候选图，避免重跑时越堆越多
-    for stale in output_dir.glob("cand*"):
-        try:
-            stale.unlink()
-        except OSError:
-            pass
+    # 清掉上次运行遗留的候选图与页图（含旧版本写出的 gn*.jpg），避免重跑残留旧页
+    for pattern in ("cand*", "gn*.png", "gn*.jpg"):
+        for stale in output_dir.glob(pattern):
+            try:
+                stale.unlink()
+            except OSError:
+                pass
 
-    image_candidates: list[tuple[str, Path, tuple[int, int]]] = []
+    stats = {
+        "tiny": 0,
+        "duplicate_images": 0,
+        "duplicate_strips": 0,
+        "trimmed_strips": 0,
+        "pages_without_image": 0,
+    }
+    pages: list[Page] = []
+    skipped_pages: list[str] = []
     embedded_pdfs: list[tuple[str, Path]] = []
-    seen_digest: set[str] = set()
+    groups: list[tuple[str, list[str]]] = []
 
     with zipfile.ZipFile(storage._extended_path(source)) as archive:
-        for name in _ordered_image_entries(archive):
-            # 一次只读一个附件：大 .goodnotes 不再把全部图片字节同时驻留内存
-            data = archive.read(name)
-            digest = hashlib.sha256(data).hexdigest()
-            if digest in seen_digest:
+        attachment_entries = {
+            Path(name).name.upper(): name
+            for name in archive.namelist()
+            if name.startswith("attachments/") and not name.endswith("/")
+        }
+
+        image_guids: set[str] = set()
+        for guid, entry in attachment_entries.items():
+            with archive.open(entry) as handle:
+                head = handle.read(8)
+            kind = _detect_kind(head)
+            if kind in ("png", "jpeg"):
+                image_guids.add(guid)
+            elif kind == "pdf":
+                pdf_path = output_dir / f"{Path(entry).name}.pdf"
+                pdf_path.write_bytes(archive.read(entry))
+                embedded_pdfs.append((entry, pdf_path))
+
+        page_order = _page_object_order(archive)
+        if page_order:
+            groups = [
+                (page_guid, _page_image_refs(archive, page_guid, image_guids))
+                for page_guid in page_order
+            ]
+        else:
+            logger.warning("未找到页对象索引，按附件顺序逐图提取: %s", source.name)
+            # 沿用现版 index.attachments.pb 排序能力，兜底顺序比单纯 zip 顺序更稳
+            ordered_guids: list[str] = []
+            for name in _ordered_image_entries(archive):
+                if not name.startswith("attachments/"):
+                    continue
+                guid = Path(name).name.upper()
+                if guid in image_guids and guid not in ordered_guids:
+                    ordered_guids.append(guid)
+            groups = [(guid, [guid]) for guid in ordered_guids]
+
+        for page_guid, refs in groups:
+            images: list[Image.Image] = []
+            digests: set[str] = set()
+            for guid in refs:
+                entry = attachment_entries.get(guid)
+                if entry is None:
+                    continue
+                data = archive.read(entry)
+                digest = hashlib.sha256(data).hexdigest()
+                if digest in digests:
+                    stats["duplicate_images"] += 1
+                    continue
+                try:
+                    with Image.open(io.BytesIO(data)) as img:
+                        if img.width * img.height < PAGE_IMAGE_MIN_AREA:
+                            stats["tiny"] += 1
+                            continue
+                        images.append(img.convert("RGB"))
+                except OSError:
+                    continue
+                digests.add(digest)
+
+            if not images:
+                stats["pages_without_image"] += 1
+                skipped_pages.append(page_guid)
                 continue
 
-            kind = _detect_kind(data)
-            if kind == "pdf":
-                pdf_path = output_dir / f"{Path(name).name}.pdf"
-                pdf_path.write_bytes(data)
-                embedded_pdfs.append((name, pdf_path))
-                seen_digest.add(digest)
-                continue
-            if kind not in ("png", "jpeg"):
-                continue
+            composed = _compose_page(images, stats)
+            page_no = len(pages) + 1
+            candidate = output_dir / f"cand{page_no:03d}.png"
+            target = output_dir / f"gn{page_no:03d}.png"
+            composed.save(candidate, "PNG")
+            # 同卷原子改名落位；杀软短暂占用时退化为复制 + 删除（现版不变量）
+            _move_into_place(candidate, target)
+            pages.append(Page(page_no, target))
 
-            try:
-                with Image.open(io.BytesIO(data)) as img:
-                    width, height = img.size
-            except OSError:
-                continue
-            if width * height < 50_000:
-                continue
-
-            seen_digest.add(digest)
-            suffix = ".png" if kind == "png" else ".jpg"
-            candidate = output_dir / f"cand{len(image_candidates):03d}{suffix}"
-            # 原样落盘：PNG/JPEG 再编码一次既慢又把文件放大，预处理阶段会统一转灰度 JPG
-            candidate.write_bytes(data)
-            image_candidates.append((name, candidate, (width, height)))
-
-    if not image_candidates and not embedded_pdfs:
+    if not pages and not embedded_pdfs:
         raise ValueError(
             f"{source.name} 未找到可用的页面图片：该文件可能只包含矢量笔迹（notes/*.pb），暂不支持渲染"
         )
-
-    # 截图与翻拍照并存时，丢掉手机翻拍（非 16:9 画幅），避免同一页识别两遍
-    screenshots = [
-        item for item in image_candidates if SCREENSHOT_RATIO_RANGE[0] <= item[2][0] / item[2][1] <= SCREENSHOT_RATIO_RANGE[1]
-    ]
-    kept = screenshots if len(screenshots) >= 2 else image_candidates
-    if len(kept) < len(image_candidates):
-        logger.info("忽略 %d 张翻拍照，仅使用清晰截图: %s", len(image_candidates) - len(kept), source.name)
-        kept_ids = {id(item) for item in kept}
-        for item in image_candidates:
-            if id(item) not in kept_ids:
-                try:
-                    item[1].unlink()
-                except OSError:
-                    pass
-
-    pages: list[Page] = []
-    for index, (name, candidate, _size) in enumerate(kept, start=1):
-        target = output_dir / f"gn{index:03d}{candidate.suffix}"
-        _move_into_place(candidate, target)
-        pages.append(Page(index, target))
 
     # 内嵌 PDF（如整本讲义）追加为后续页；单页 PDF 多为页面模板/背景，不作为内容页
     for name, pdf_path in embedded_pdfs:
@@ -435,5 +616,23 @@ def _goodnotes_pages(
         for page in sub_pages:
             pages.append(Page(len(pages) + 1, page.image_path))
 
+    logger.info(
+        ".goodnotes 共 %d 个页对象：拼接 %d 页，无可用图片 %d 页；"
+        "丢弃重复图 %d 张、整条重复片段 %d 条、裁掉重叠 %d 处、过小图片 %d 张: %s",
+        len(groups),
+        len(pages),
+        stats["pages_without_image"],
+        stats["duplicate_images"],
+        stats["duplicate_strips"],
+        stats["trimmed_strips"],
+        stats["tiny"],
+        source.name,
+    )
+    if skipped_pages:
+        logger.info(
+            "无可用图片的页对象（%d）: %s",
+            len(skipped_pages),
+            ", ".join(guid[:8] for guid in skipped_pages[:20]),
+        )
     logger.info(".goodnotes 提取到 %d 页: %s", len(pages), source.name)
     return pages

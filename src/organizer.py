@@ -86,6 +86,8 @@ IS_WINDOWS = os.name == "nt"
 # 完整路径超过 240 字符就截断文档名，给 .md 与系统余量留空间
 PATH_TRUNCATE_THRESHOLD = 240
 DOC_NAME_MIN_HEAD = 24
+# 按标题命名时单个文件名（不含 .md）的合理上限，超出用「前段-哈希」截断
+TITLE_STEM_MAX = 60
 
 
 def _fit_component(name: str, budget: int) -> str:
@@ -377,6 +379,10 @@ def build_note_path(
         document_component = course_component
     parts = _layout_parts(course_component, subject, document_component, settings.vault_layout)
     base = sanitize_filename(filename_hint or str(note.get("title") or "未命名笔记"))
+    # 标题模式下先按单文件名上限收敛，避免超长标题在浅目录下产生百字符文件名；
+    # 深路径的完整路径预算仍由下方 PATH_TRUNCATE_THRESHOLD 逻辑继续兜底。
+    if not filename_hint and len(base) > TITLE_STEM_MAX:
+        base = truncate_filename(base, TITLE_STEM_MAX)
     target = settings.vault_dir.joinpath(*parts, f"{base}.md")
 
     # Windows 单图笔记（document 为空）同样受完整路径上限约束：超过 260 字符的路径
@@ -723,7 +729,7 @@ def refresh_course_index(
 ) -> Path:
     """一门课一份索引：列出该课程目录下的全部笔记。"""
     course = course or UNCLASSIFIED
-    entries: list[tuple[str, str, Any, str]] = []  # source, title, page, stem
+    entries: list[tuple[str, str, Any, str, str]] = []  # source, title, page, stem, page_id
     subject_votes: dict[str, int] = {}
 
     for path, meta in _iter_note_meta(settings, records):
@@ -731,8 +737,18 @@ def refresh_course_index(
             continue
         subject = str(meta.get("subject") or UNCLASSIFIED)
         subject_votes[subject] = subject_votes.get(subject, 0) + 1
+        page = meta.get("page")
+        page_id = str(meta.get("page_id") or "").strip()
+        if not page_id and page not in (None, ""):
+            page_id = f"p{_as_int(page):03d}"
         entries.append(
-            (str(meta.get("source") or path.name), str(meta.get("title") or path.stem), meta.get("page"), path.stem)
+            (
+                str(meta.get("source") or path.name),
+                str(meta.get("title") or path.stem),
+                page,
+                path.stem,
+                page_id,
+            )
         )
 
     entries.sort(key=lambda item: (item[0], _as_int(item[2]), item[3]))
@@ -757,9 +773,10 @@ def refresh_course_index(
         lines.extend(["", "（该课程下暂无笔记）"])
     else:
         lines.extend(["", f"共 {len(entries)} 篇笔记"])
-        for source, title, page, stem in entries:
+        for source, title, page, stem, page_id in entries:
             link = f"[[{stem}]]" if title == stem else f"[[{stem}|{title.replace('|', '／')}]]"
-            lines.append(f"- {link} · {source}")
+            identity = f" · {page_id}" if page_id else ""
+            lines.append(f"- {link}{identity} · {source}")
 
     target = _course_index_path(course, settings)
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
@@ -1085,7 +1102,15 @@ def rebuild_vault(notes_dir: Path, settings: Settings) -> RebuildResult:
             if fm.get("course"):
                 meta["course"] = fm["course"]
 
-            outputs.append(archive_note(note, meta, settings, document=document, filename_hint=md.stem))
+            outputs.append(
+                archive_note(
+                    note,
+                    meta,
+                    settings,
+                    document=document,
+                    filename_hint=md.stem if settings.filename_mode == "page" else None,
+                )
+            )
         except Exception as exc:
             # 单篇失败只降级：留痕后继续，不能中断整批重建
             failed += 1

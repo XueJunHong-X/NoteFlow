@@ -211,7 +211,11 @@ def _process_file(source: Path, settings: Any, mode: str, max_pages: int) -> tup
                 meta,
                 settings,
                 document=source.stem if is_document else "",
-                filename_hint=f"{source.stem}-p{page.index:03d}" if is_document else None,
+                filename_hint=(
+                    f"{source.stem}-p{page.index:03d}"
+                    if is_document and settings.filename_mode == "page"
+                    else None
+                ),
             )
             print(f" 完成（{time.time() - page_started:.1f}s）")
             print(f"  │    -> {output.relative_to(settings.output_dir)}")

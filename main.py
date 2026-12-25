@@ -248,7 +248,11 @@ def process_source(
                 meta,
                 settings,
                 document=source.stem if is_document else "",
-                filename_hint=f"{source.stem}-p{page.index:03d}" if is_document else None,
+                filename_hint=(
+                    f"{source.stem}-p{page.index:03d}"
+                    if is_document and settings.filename_mode == "page"
+                    else None
+                ),
             )
             outputs.append(output)
             page_records.append(

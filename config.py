@@ -16,6 +16,7 @@ P1 归档相关（都有合理默认值，可改配置换组织方式）：
     NOTEFLOW_VAULT_LAYOUT      目录模板，支持 {course} {subject} {document}
                                默认 "{course}"：一门课一个目录；学科只进 frontmatter
     NOTEFLOW_VAULT_ONEDRIVE    设为 on 时自动探测 OneDrive 并写入 <OneDrive>/NoteFlow
+    NOTEFLOW_FILENAME_MODE     文件名模式：title（按识别标题，默认）/ page（文档名-pNNN）
     NOTEFLOW_MINDMAP_MODE      思维导图写入方式：inline（同篇笔记）/ file / off
     NOTEFLOW_MOC               是否自动生成课程索引和总览（默认 on）
     NOTEFLOW_PDF_TEXT_MIN_CHARS  PDF 文字层视为「可读文本」的最少字符数（默认 40）
@@ -208,6 +209,8 @@ class Settings:
     # ---- P1 归档 ----
     vault_root: str = ""
     vault_layout: str = DEFAULT_VAULT_LAYOUT
+    # 落盘文件名：title=识别标题（默认），page=文档名-pNNN（旧行为）
+    filename_mode: str = "title"
     vault_onedrive: bool = False
     mindmap_mode: str = "inline"
     moc_enabled: bool = True
@@ -302,6 +305,7 @@ class Settings:
             log_level=_env_str("NOTEFLOW_LOG_LEVEL", "INFO").upper(),
             vault_root=_env_str("NOTEFLOW_VAULT_DIR", ""),
             vault_layout=_env_str("NOTEFLOW_VAULT_LAYOUT", DEFAULT_VAULT_LAYOUT),
+            filename_mode=_env_str("NOTEFLOW_FILENAME_MODE", "title").lower(),
             vault_onedrive=_env_bool("NOTEFLOW_VAULT_ONEDRIVE", False),
             mindmap_mode=_env_str("NOTEFLOW_MINDMAP_MODE", "inline").lower(),
             moc_enabled=_env_bool("NOTEFLOW_MOC", True),

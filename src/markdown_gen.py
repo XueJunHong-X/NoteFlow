@@ -77,6 +77,14 @@ def _render_frontmatter(note: dict[str, Any], meta: dict[str, Any]) -> list[str]
         lines.append(f"source_size: {int(meta['source_size'])}")
     if meta.get("page"):
         lines.append(f"page: {meta['page']}")
+        page_id = str(meta.get("page_id") or "").strip()
+        if not page_id:
+            try:
+                page_id = f"p{int(meta['page']):03d}"
+            except (TypeError, ValueError):
+                page_id = ""
+        if page_id:
+            lines.append(f'page_id: "{page_id}"')
     if meta.get("page_note"):
         lines.append(f"page_note: {_yaml_str(str(meta['page_note']))}")
 
