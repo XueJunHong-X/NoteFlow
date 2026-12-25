@@ -20,9 +20,18 @@ NoteFlow 是一个 Windows 桌面小工具（Python + tkinter 界面，PyInstall
 
 ---
 
+## 版本、在线演示与分支说明
+
+- **当前最新版本：v0.3.1，也是本届参赛版本**。版本号唯一来源是仓库根 [`VERSION`](VERSION)（内容 `0.3.1`）；Windows 安装包见 [GitHub Release `v0.3.1`](../../releases/tag/v0.3.1)，发布分支为 [`release/0.3.1`](../../tree/release/0.3.1)。
+- **GitHub Pages 演示播放页**：<https://xuejunhong-x.github.io/NoteFlow/>（浏览器直接打开，无需下载）。
+- **单文件交互演示**：[`deliverables/demo-index.html`](deliverables/demo-index.html)（单文件内联 CSS/JS，双击即可离线打开；与仓库内 [`docs/demo/index.html`](docs/demo/index.html) 同源同步）。
+- **分支说明**：`release/0.3.1` 承载 v0.3.1 的发布与参赛内容；该分支会合并回默认分支 `main`，合并后仓库首页展示的即为 v0.3.1 的 README。历史 release tag：v0.1.0 / v0.1.1 / v0.1.2。
+
+---
+
 ## 评审 3 步验收（无需装 Python、无需 Key、断网可开）
 
-1. **打开离线交互演示**：用浏览器直接打开 [`docs/demo/index.html`](docs/demo/index.html)（单文件内联 CSS/JS，无外链、无 Key；演示数据来自本地离线运行 `python demo.py --mock --clean`，页面常驻「演示数据，来自本地离线运行」）。
+1. **打开交互演示**：在线演示播放页见 <https://xuejunhong-x.github.io/NoteFlow/>；离线可用浏览器直接打开仓库中的 [`deliverables/demo-index.html`](deliverables/demo-index.html)（或同源的 [`docs/demo/index.html`](docs/demo/index.html)）。页面为单文件内联 CSS/JS，无外链、无 Key；演示数据来自本地离线运行 `python demo.py --mock --clean`，页面常驻「演示数据，来自本地离线运行」。
 2. **走完 6 步**：导入示例 → 处理中 → 结构化 Markdown → 课程索引 → 双链 → 复习卡；再点一次「插入坏链」看系统拒绝并给出中文原因（端点不存在 / 大小写不匹配 / 路径越界 / 端点无意义），翻看 4 张失败态卡片（无 Key / 断网 / 扫描件模糊 / 超大文件）。
 3. **对照截图与脚本**：逐张核对 [`docs/materials/screenshot-list.md`](docs/materials/screenshot-list.md)（S1–S7，其中 S3/S4 为已交付实拍，S1/S2/S5/S6/S7 如实标注「待 Windows 实机补拍」）、3 分钟脚本 [`docs/materials/video-script-3min.md`](docs/materials/video-script-3min.md)（178 秒）、分镜 [`docs/materials/storyboard.md`](docs/materials/storyboard.md)、结构化对比页 [`docs/materials/structured-vs-transcript.html`](docs/materials/structured-vs-transcript.html) 与产物校准 [`docs/materials/before-after-calibration.md`](docs/materials/before-after-calibration.md)。
 
@@ -60,7 +69,7 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 | 项 | 值 |
 |---|---|
 | 版本源 | `VERSION` = `0.3.1` |
-| Windows 安装包 | `NoteFlow-v0.3.1-win64.zip`（v0.3.1 尚未打包发布，体积与 SHA-256 待构建后填入；v0.3.0 CI 构建包为 87,565,147 字节，SHA-256 见 `deliverables/SHA256SUMS.txt`） |
+| Windows 安装包 | [`NoteFlow-v0.3.1-win64.zip`](../../releases/tag/v0.3.1)（87,568,242 字节 / 约 83.51 MiB，1,192 个条目；SHA-256 `733d09829318b0246dc0bde19a355cefbda747ba479676b127a2eed951073ec4`，来自 [Build Windows 运行 51759515867](https://github.com/XueJunHong-X/NoteFlow/actions/runs/51759515867)；v0.3.0 CI 构建包为 87,565,147 字节，SHA-256 见 `deliverables/SHA256SUMS.txt`） |
 | 离线交互演示包 | `NoteFlow-v0.3.0-demo.zip`（67,337 字节，仅含单文件 `index.html`）SHA-256 `ec23a2d14d0a890387c80cfd45cb8b1ec6fcb3ca6bf559c6210a71ef8be73b56` |
 | 交互演示页（仓库内） | [`docs/demo/index.html`](docs/demo/index.html)（139,460 字节，单文件内联 CSS/JS）SHA-256 `74f926efbd06a77f9d8a58f78696dbf47bf23428742e999f4861fe113c13cb44` |
 | 对比页（仓库内） | [`docs/materials/structured-vs-transcript.html`](docs/materials/structured-vs-transcript.html) SHA-256 `751dfedcbad7c35402c09b2e99afd00e996e2dbef49152db5cde85515fb271a3` |
@@ -99,7 +108,7 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 | 交付物 | 包内结构 | 说明 |
 |---|---|---|
 | 交互演示包 `NoteFlow-v0.3.0-demo.zip` | `index.html`（仅此一个文件，67,337 字节） | 解压后双击 `index.html` 即可；单文件内联 CSS/JS，无外链、无 Key、断网可开 |
-| Windows 安装包 `NoteFlow-v0.3.1-win64.zip`（待 v0.3.1 Windows 打包） | `NoteFlow/NoteFlow.exe` + `NoteFlow/_internal/`（运行库、`docs/byok-guide.html` 等）+ `NoteFlow/VERSION.txt` | **必须整个 `NoteFlow` 文件夹一起拷**，不能只拷 exe；包内 `VERSION.txt` 与 `latest.json` 均由 `VERSION` 生成 |
+| Windows 安装包 [`NoteFlow-v0.3.1-win64.zip`](../../releases/tag/v0.3.1)（已随 [Release v0.3.1](../../releases/tag/v0.3.1) 发布，源自 [CI 运行 51759515867](https://github.com/XueJunHong-X/NoteFlow/actions/runs/51759515867)） | `NoteFlow/NoteFlow.exe` + `NoteFlow/_internal/`（运行库、`docs/byok-guide.html` 等）+ `NoteFlow/VERSION.txt` | **必须整个 `NoteFlow` 文件夹一起拷**，不能只拷 exe；包内 `VERSION.txt` 与 `latest.json` 均由 `VERSION` 生成 |
 | 源码交付（本仓库 `release/0.3.1`） | 见 [§十 目录结构](#十目录结构) 与 [`docs/`](docs/) | 含离线演示页、截图清单/视频脚本/对比页、证据日志、交付报告与提交清单 |
 
 ### 用真实识别（需要你自己的 API Key）
@@ -247,7 +256,7 @@ python demo.py --max-pages 3                     # 每个文档只跑前 3 页�
 
 体积大是「把图像、PDF、GUI 运行时全塞进一个目录」的必然代价。下表的整目录体积与压缩包体积来自历史版本实测：
 v0.1.2 压缩包 81.1 MiB（85,019,642 字节），v0.1.1 压缩包 81.0 MiB（84,926,042 字节）；
-v0.3.0 CI 构建包为 87,565,147 字节（SHA-256 见 `deliverables/SHA256SUMS.txt`），当前版本 v0.3.1 尚未打包发布。离线交互演示包 `NoteFlow-v0.3.0-demo.zip` 仅 67,337 字节，
+v0.3.0 CI 构建包为 87,565,147 字节（SHA-256 见 `deliverables/SHA256SUMS.txt`）；当前版本 v0.3.1 的 Release 安装包为 87,568,242 字节（约 83.51 MiB，SHA-256 `733d09829318b0246dc0bde19a355cefbda747ba479676b127a2eed951073ec4`，见 [Release v0.3.1](../../releases/tag/v0.3.1)）。离线交互演示包 `NoteFlow-v0.3.0-demo.zip` 仅 67,337 字节，
 因为它只含单文件文本 HTML，不包含 OpenCV/PyMuPDF/numpy/Tk 等桌面运行时。
 
 ---
