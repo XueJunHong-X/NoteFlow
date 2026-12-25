@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoteFlow 参赛演示视频 · 学习科研赛道</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --text: #17202a;
+      --muted: #5b6573;
+      --border: #dfe4ea;
+      --accent: #1f5eff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    main {
+      max-width: 1080px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 8px 28px rgba(23, 32, 42, 0.05);
+    }
+    .eyebrow { color: var(--accent); font-weight: 600; margin: 0 0 6px; letter-spacing: .04em; }
+    h1 { margin: 0 0 8px; font-size: clamp(24px, 4vw, 34px); line-height: 1.25; }
+    .subtitle { margin: 0 0 22px; color: var(--muted); }
+    video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0 20px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0 0 20px; }
+    dt { color: var(--muted); }
+    dd { margin: 0; font-weight: 500; }
+    .repo { padding-top: 16px; border-top: 1px solid var(--border); margin: 0; }
+    a { color: var(--accent); }
+    #status { color: #b42318; min-height: 1.5em; margin: 8px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">TRAE 大赛参赛作品 · 赛道：学习科研</p>
+    <h1>NoteFlow 参赛演示视频</h1>
+    <p class="subtitle">把手写笔记（图片 / PDF / .goodnotes）自动整理成 Obsidian 知识库的 Windows 桌面工具（v0.3.1）</p>
+
+    <video id="demoVideo" controls playsinline preload="metadata" poster="">
+      <source src="./NoteFlow-Demo-v0.3.1.mp4" type="video/mp4">
+      您的浏览器不支持 HTML5 视频播放，请点击下方“下载视频”观看。
+    </video>
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <div class="actions">
+      <button class="btn primary" id="fullscreenBtn" type="button">全屏播放</button>
+      <a class="btn" href="./NoteFlow-Demo-v0.3.1.mp4" download="NoteFlow-演示视频-v0.3.1.mp4">下载视频（15.3 MB）</a>
+      <a class="btn" href="https://github.com/XueJunHong-X/NoteFlow/tree/release/0.3.1" target="_blank" rel="noopener">前往 GitHub 仓库（release/0.3.1）</a>
+    </div>
+
+    <dl>
+      <dt>项目名称</dt><dd>NoteFlow（v0.3.1）</dd>
+      <dt>参赛赛道</dt><dd>学习科研</dd>
+      <dt>视频时长</dt><dd>2 分 05 秒（125.5 秒）</dd>
+      <dt>视频规格</dt><dd>1920 × 1080 · 30 fps · H.264 + AAC</dd>
+    </dl>
+
+    <p class="repo">源码与发布说明：<a href="https://github.com/XueJunHong-X/NoteFlow/tree/release/0.3.1" target="_blank" rel="noopener">github.com/XueJunHong-X/NoteFlow · release/0.3.1</a></p>
+  </main>
+
+  <script>
+    (function () {
+      var video = document.getElementById('demoVideo');
+      var status = document.getElementById('status');
+      document.getElementById('fullscreenBtn').addEventListener('click', function () {
+        video.play().catch(function () {});
+        if (video.requestFullscreen) {
+          video.requestFullscreen().catch(function (e) { status.textContent = '无法进入全屏：' + e.message; });
+        } else if (video.webkitEnterFullscreen) {
+          video.webkitEnterFullscreen();
+        } else {
+          status.textContent = '当前浏览器不支持网页全屏 API，可使用播放器右下角的全屏按钮。';
+        }
+      });
+      video.addEventListener('error', function () {
+        status.textContent = '视频加载失败，请稍后刷新或点击“下载视频”。';
+      });
+    }());
+  </script>
+</body>
+</html>
