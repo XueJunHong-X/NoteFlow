@@ -37,6 +37,8 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
+import subprocess
 import sys
 import time
 from collections import deque
@@ -252,7 +254,12 @@ def process_source(
             )
             outputs.append(output)
             page_records.append(
-                contracts.PageRecord(index=page.index, note=str(output), model=page_model)
+                contracts.PageRecord(
+                    index=page.index,
+                    note=str(output),
+                    model=page_model,
+                    sha256=storage.sha256_file(output),
+                )
             )
             page_ok = True
             if progress is not None:
@@ -368,11 +375,21 @@ def _run_once(settings: Settings, mock: bool, dry_run: bool, max_pages: int) -> 
     failed = 0
     skipped = 0
     for source in sources:
-        # 入口按内容摘要去重：同一文件没变且上次已完成，就不再重复识别（也不重复计费）
-        if manifest.already_done(settings.output_dir, source):
+        # 只有同库、同模式、页完整且笔记仍在的真实完成记录才可跳过；
+        # mock / 部分失败 / 缺证据记录必须允许后续重新导入。
+        recognition_mode = "mock" if mock else ("dry_run" if dry_run else "real")
+        skip, reason = manifest.completion_status(
+            settings.output_dir,
+            source,
+            vault_dir=settings.vault_dir,
+            recognition_mode=recognition_mode,
+        )
+        if skip:
             skipped += 1
             logger.info("已处理完成且内容未变（sha256 一致），跳过: %s", source.name)
             continue
+        if reason != "missing_manifest":
+            logger.info("完成记录不足以跳过（%s），本次重新处理: %s", reason, source.name)
         try:
             outcome: dict[str, str] = {}
             process_source(
@@ -406,11 +423,13 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--max-pages", type=int, default=0, help="每个文档最多处理前 N 页（0 表示不限）")
     parser.add_argument("--process-existing", action="store_true", help="常驻监听启动时先处理已有文件")
     parser.add_argument("--no-links", action="store_true", help="本次不生成跨笔记双链（仍刷新索引与导图）")
-    parser.add_argument("--refresh-links", action="store_true", help="按当前 vault 全量重算双链（不调模型）")
+    parser.add_argument("--refresh-links", action="store_true", help="按当前 vault 全量重算双链（不调模型；默认保护人工/未登记稿）")
+    parser.add_argument("--force", action="store_true", help="仅与 --refresh-links 同用：明确允许重写未登记或已修改的笔记")
     parser.add_argument("--rebuild-vault", action="store_true", help="把已有 Markdown 产物重新归档进 vault（不调模型）")
     parser.add_argument("--rebuild-from", type=Path, help="重建来源目录，默认 <output>/notes")
     parser.add_argument("--use-onedrive", action="store_true", help="自动探测 OneDrive，归档到 <OneDrive>/NoteFlow")
     parser.add_argument("--detect-onedrive", action="store_true", help="只探测并打印本机 OneDrive 路径")
+    parser.add_argument("--open-pending", action="store_true", help="列出并打开库外待确认稿目录（不自动合并）")
     parser.add_argument("--log-level", default=None, help="日志级别：DEBUG / INFO / WARNING")
     return parser.parse_args()
 
@@ -428,6 +447,28 @@ def _print_onedrive_result() -> int:
             "然后用 --vault-dir 手动指定同步目录，例如：\n"
             "  python main.py --vault-dir \"D:\\OneDrive\\NoteFlow\""
         )
+    return 0
+
+
+def _open_pending_dir(settings: Settings) -> int:
+    """列出待确认稿并调用系统文件管理器；只打开目录，不做合并或删除。"""
+    directory = settings.output_dir / "pending"
+    files = sorted(directory.glob("*.md")) if directory.is_dir() else []
+    print(f"待确认目录：{directory}")
+    if not files:
+        print("当前没有待确认稿。")
+        return 0
+    for path in files:
+        print(f"- {path.name}")
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(directory))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(directory)])
+        else:
+            subprocess.Popen(["xdg-open", str(directory)])
+    except OSError as exc:
+        logger.warning("无法自动打开目录（文件清单已打印）: %s", exc)
     return 0
 
 
@@ -453,6 +494,9 @@ def main() -> int:
 
     if args.detect_onedrive:
         return _print_onedrive_result()
+
+    if args.open_pending:
+        return _open_pending_dir(settings)
 
     if settings.vault_onedrive and not settings.vault_root:
         try:
@@ -509,7 +553,9 @@ def main() -> int:
         return 0
 
     if args.refresh_links:
-        count = organizer.refresh_links(settings)
+        if args.force:
+            logger.warning("已显式指定 --force：全量刷新将重写未登记或已修改的笔记。")
+        count = organizer.refresh_links(settings, force=args.force)
         logger.info("双链刷新完成：%d 篇笔记有更新", count)
         return 0
 
@@ -528,6 +574,7 @@ def main() -> int:
         processor=lambda path: process_source(
             path, settings, mock=args.mock, dry_run=args.dry_run, max_pages=args.max_pages
         ),
+        recognition_mode="mock" if args.mock else ("dry_run" if args.dry_run else "real"),
     )
     if args.process_existing:
         count = watcher.process_existing_files()

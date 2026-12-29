@@ -65,6 +65,7 @@ class FrontmatterTagsTests(unittest.TestCase):
             )
             settings.link_enabled = False
             settings.mindmap_mode = "off"
+            organizer._record_managed_note_hash(settings, note)
 
             first = organizer.refresh_links(settings, vault)
             self.assertEqual(first, 1)

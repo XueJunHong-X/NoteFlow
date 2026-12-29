@@ -35,7 +35,7 @@
              self.assertIn(title, target.read_text(encoding="utf-8"), "标题需完整保留")
              targets[length] = target
          self.assertNotEqual(targets[238], targets[239])
-@@ -153,14 +155,16 @@
+@@ -153,12 +155,14 @@
          self.assertEqual(temps, [])
 
      def test_239_char_title_sequence_suffix_still_writable(self) -> None:

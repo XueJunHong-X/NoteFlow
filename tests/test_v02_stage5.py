@@ -426,6 +426,8 @@ class RefreshLinksTests(unittest.TestCase):
         _note(self.vault, "极限.md", "极限", "# 极限定义\n\n左极限等于右极限，极限存在需要左右极限相等。\n\n## 导数\n\n导数由极限定义。\n")
         _note(self.vault, "导数.md", "导数", "# 导数\n\n导数定义与求导法则，导数也是极限。\n\n## 极限\n\n极限是导数的基础。\n")
         _note(self.vault, "矩阵.md", "矩阵", "# 矩阵\n\n矩阵乘法不满足交换律。\n\n## 行列式\n\n行列式定义与性质。\n")
+        for path in self.vault.rglob("*.md"):
+            organizer._record_managed_note_hash(self.settings, path)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

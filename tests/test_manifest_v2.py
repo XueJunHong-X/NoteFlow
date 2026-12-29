@@ -156,6 +156,66 @@ class ManifestV2Tests(unittest.TestCase):
         )
         self.assertFalse(manifest.already_done(self.output, self.source))
 
+    def test_runtime_completion_requires_same_vault_mode_and_existing_notes(self) -> None:
+        """T1-2：缺目标库/模式不符/笔记被移走均不能静默跳过。"""
+        note = self.vault / "a.md"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text("---\ntitle: a ---\n", encoding="utf-8")
+        digest = storage.sha256_file(self.source)
+
+        def write(**overrides) -> None:
+            values = dict(
+                source_id=self.source_id,
+                source_type="pdf",
+                recognition_mode="real",
+                pages_total=1,
+                pages_ok=1,
+                pages_failed=0,
+                status=contracts.STATUS_DONE,
+                started_at="2026-12-18T10:00:00",
+                vault_dir=str(self.vault),
+                notes=[str(note)],
+                source_sha256=digest,
+            )
+            values.update(overrides)
+            manifest.write_manifest(self.output, self.source, **values)
+
+        write()
+        self.assertTrue(
+            manifest.can_skip(
+                self.output, self.source, vault_dir=self.vault, recognition_mode="real"
+            )
+        )
+        self.assertEqual(
+            manifest.completion_status(
+                self.output, self.source, vault_dir=self.vault, recognition_mode="mock"
+            )[1],
+            "recognition_mode_mismatch",
+        )
+        self.assertFalse(
+            manifest.can_skip(
+                self.output, self.source, vault_dir=self.root / "other-vault", recognition_mode="real"
+            )
+        )
+        note.unlink()
+        self.assertEqual(
+            manifest.completion_status(
+                self.output, self.source, vault_dir=self.vault, recognition_mode="real"
+            )[1],
+            "note_missing",
+        )
+
+    def test_runtime_completion_does_not_migrate_legacy_manifest(self) -> None:
+        """只读完成判定不得把旧 schema 自动重写；显式 read_manifest 仍可迁移。"""
+        path = self._write_v1()
+        original = path.read_bytes()
+        allowed, reason = manifest.completion_status(
+            self.output, self.source, vault_dir=self.vault, recognition_mode="real"
+        )
+        self.assertFalse(allowed)
+        self.assertNotEqual(reason, "missing_manifest")
+        self.assertEqual(path.read_bytes(), original)
+
     def test_contracts_roundtrip(self) -> None:
         page = contracts.PageRecord(index=2, note="b.md", status="ok", confidence=0.9, model="m")
         self.assertEqual(contracts.PageRecord.from_dict(page.as_dict()), page)

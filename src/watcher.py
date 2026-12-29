@@ -78,6 +78,76 @@ class ProcessedRegistry:
             logger.warning("写入处理记录失败: %s", exc)
 
 
+class RetryRegistry:
+    """按“路径 + mtime”记录未完成尝试次数；文件变化后自动重新计数。"""
+
+    def __init__(self, state_file: Path) -> None:
+        self._state_file = Path(state_file)
+        self._items: dict[str, dict[str, int]] = self._load()
+
+    def _load(self) -> dict[str, dict[str, int]]:
+        try:
+            data = json.loads(self._state_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        result: dict[str, dict[str, int]] = {}
+        for key, value in data.items():
+            if not isinstance(value, dict):
+                continue
+            try:
+                result[str(key)] = {
+                    "mtime_ns": int(value.get("mtime_ns")),
+                    "attempts": max(0, int(value.get("attempts", 0))),
+                }
+            except (TypeError, ValueError):
+                continue
+        return result
+
+    @staticmethod
+    def _key(path: Path) -> str:
+        return str(path.resolve())
+
+    def attempts(self, path: Path) -> int:
+        """返回当前文件版本已尝试次数；mtime 改变视为新文件版本。"""
+        try:
+            mtime_ns = path.stat().st_mtime_ns
+        except OSError:
+            return 0
+        item = self._items.get(self._key(path))
+        if not item or item.get("mtime_ns") != mtime_ns:
+            return 0
+        return int(item.get("attempts", 0))
+
+    def record_failure(self, path: Path) -> int:
+        """累加一次失败尝试并立即持久化，重启后仍能看到已达上限。"""
+        try:
+            mtime_ns = path.stat().st_mtime_ns
+        except OSError:
+            return 0
+        key = self._key(path)
+        attempts = self.attempts(path) + 1
+        self._items[key] = {"mtime_ns": mtime_ns, "attempts": attempts}
+        self._save()
+        return attempts
+
+    def clear(self, path: Path) -> None:
+        """完整成功或文件已不存在时清除失败计数。"""
+        if self._items.pop(self._key(path), None) is not None:
+            self._save()
+
+    def _save(self) -> None:
+        try:
+            self._state_file.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self._state_file.with_suffix(self._state_file.suffix + ".tmp")
+            temporary.write_text(json.dumps(self._items, ensure_ascii=False), encoding="utf-8")
+            temporary.replace(self._state_file)
+        except OSError as exc:
+            # 状态落盘失败只留痕；内存计数仍可阻止本进程无限重试。
+            logger.warning("写入监听重试记录失败: %s", exc)
+
+
 class _ImageEventHandler(FileSystemEventHandler):
     """把新建/移入的图片转交给监听器。"""
 
@@ -132,14 +202,25 @@ def _wait_until_stable(path: Path) -> bool:
 class FolderWatcher:
     """监听目录并串行处理新图片。"""
 
-    def __init__(self, settings: Settings, processor: Callable[[Path], None]) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        processor: Callable[[Path], None],
+        *,
+        recognition_mode: str = "real",
+    ) -> None:
         self._settings = settings
         self._processor = processor
+        self._recognition_mode = recognition_mode
         self._queue: queue.Queue[Path] = queue.Queue()
         self._pending: set[Path] = set()
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._registry = ProcessedRegistry(settings.state_file)
+        self._retry_registry = RetryRegistry(settings.output_dir / ".noteflow_watch_retries.json")
+        self._retry_max_attempts = max(1, int(getattr(settings, "watch_retry_max_attempts", 3)))
+        self.on_retry_exhausted: Callable[[Path, int], None] | None = None
+        self._exhausted_notified: dict[str, int] = {}
         self._handler = _ImageEventHandler(self.submit, settings.supported_extensions)
         self._observer = Observer()
         self._worker = threading.Thread(target=self._work, name="noteflow-worker", daemon=True)
@@ -163,11 +244,40 @@ class FolderWatcher:
                 return
             self._pending.add(path)
 
-        if manifest.already_done(self._settings.output_dir, path):
+        skip, reason = manifest.completion_status(
+            self._settings.output_dir,
+            path,
+            vault_dir=self._settings.vault_dir,
+            recognition_mode=self._recognition_mode,
+        )
+        if skip:
             with self._lock:
                 self._pending.discard(path)
             logger.debug("处理清单显示内容未变且已完成，跳过: %s", path.name)
+            self._retry_registry.clear(path)
             self._registry.mark(path)  # 记下 mtime，下次连摘要都不用算
+            return
+        if reason != "missing_manifest":
+            logger.info("完成记录不足以跳过（%s），等待重新处理: %s", reason, path.name)
+
+        attempts = self._retry_registry.attempts(path)
+        if attempts >= self._retry_max_attempts:
+            with self._lock:
+                self._pending.discard(path)
+            logger.warning(
+                "同一文件版本已自动尝试 %d/%d 次，停止重试；修改文件或手动重试后可再次处理: %s",
+                attempts,
+                self._retry_max_attempts,
+                path.name,
+            )
+            callback = self.on_retry_exhausted
+            notify_key = str(path)
+            if callback is not None and self._exhausted_notified.get(notify_key) != attempts:
+                self._exhausted_notified[notify_key] = attempts
+                try:
+                    callback(path, attempts)
+                except Exception as exc:  # 通知失败不能影响监听主循环
+                    logger.warning("发送监听重试上限通知失败: %s", exc)
             return
 
         self._queue.put(path)
@@ -191,9 +301,33 @@ class FolderWatcher:
             try:
                 if _wait_until_stable(path):
                     self._processor(path)
-                    self._registry.mark(path)
+                    complete, reason = manifest.completion_status(
+                        self._settings.output_dir,
+                        path,
+                        vault_dir=self._settings.vault_dir,
+                        recognition_mode=self._recognition_mode,
+                    )
+                    if complete:
+                        self._retry_registry.clear(path)
+                        self._registry.mark(path)
+                    else:
+                        attempts = self._retry_registry.record_failure(path)
+                        logger.warning(
+                            "本次未完整完成（%s），不标记已处理；自动尝试 %d/%d: %s",
+                            reason,
+                            attempts,
+                            self._retry_max_attempts,
+                            path.name,
+                        )
             except Exception as exc:  # 单张图片失败不影响后续处理
-                logger.error("处理失败 %s: %s", path.name, exc)
+                attempts = self._retry_registry.record_failure(path)
+                logger.error(
+                    "处理失败 %s: %s（自动尝试 %d/%d）",
+                    path.name,
+                    exc,
+                    attempts,
+                    self._retry_max_attempts,
+                )
             finally:
                 with self._lock:
                     self._pending.discard(path)

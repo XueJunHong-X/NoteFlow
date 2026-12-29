@@ -27,16 +27,17 @@ except ImportError:
 class _FakeConfig:
     """只暴露 Controller 需要的配置字段，避免测试依赖 tkinter / AppConfig。"""
 
-    def __init__(self, root: Path, vault: Path | None = None) -> None:
+    def __init__(self, root: Path, vault: Path | None = None, api_key: str = "") -> None:
         self.watch_dir = str(root / "inbox")
         self.output_dir = str(root / "output")
         self.vault_dir = str(vault or root / "vault")
+        self.api_key = api_key
 
     def to_settings(self, offline: bool = False) -> Settings:
         settings = Settings(
             watch_dir=Path(self.watch_dir),
             output_dir=Path(self.output_dir),
-            api_key="",
+            api_key=self.api_key,
             api_base="http://127.0.0.1",
             model="test-model",
         )
@@ -101,7 +102,11 @@ class ControllerGenerationTests(unittest.TestCase):
 
     def test_done_source_with_same_sha_is_skipped(self) -> None:
         source = self._source("done.png", b"same-content")
+        self.controller.apply_config(_FakeConfig(self.root, api_key="test-key"))
         settings = self.controller._config.to_settings()
+        note = settings.vault_dir / "a.md"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text("---\ntitle: 已完成 ---\n", encoding="utf-8")
         manifest.write_manifest(
             settings.output_dir,
             source,
@@ -114,7 +119,7 @@ class ControllerGenerationTests(unittest.TestCase):
             status="done",
             started_at="2026-12-18T10:00:00",
             vault_dir=str(settings.vault_dir),
-            notes=[str(settings.vault_dir / "a.md")],
+            notes=[str(note)],
             source_sha256=storage.sha256_file(source),
         )
 
@@ -127,6 +132,37 @@ class ControllerGenerationTests(unittest.TestCase):
         self.assertEqual(done[0]["skipped"], 1)
         self.assertEqual(done[0]["files"], 0)
         self.assertEqual(done[0]["files_failed"], 0)
+
+    def test_mock_done_does_not_skip_real_controller_import(self) -> None:
+        """GUI 经 Controller 的真实导入也不得被 mock-done 记录跳过。"""
+        source = self._source("mock-done.png", b"mock-then-real")
+        settings = self.controller._config.to_settings()
+        note = settings.vault_dir / "mock.md"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text("---\ntitle: mock ---\n", encoding="utf-8")
+        manifest.write_manifest(
+            settings.output_dir,
+            source,
+            source_id=manifest.source_id_for(source),
+            source_type="image",
+            recognition_mode="mock",
+            pages_total=1,
+            pages_ok=1,
+            pages_failed=0,
+            status="done",
+            started_at="2026-12-18T10:00:00",
+            vault_dir=str(settings.vault_dir),
+            notes=[str(note)],
+            source_sha256=storage.sha256_file(source),
+        )
+        self.controller.apply_config(_FakeConfig(self.root, api_key="test-key"))
+
+        with mock.patch("main.process_source", return_value=[note]) as process_source:
+            self.assertTrue(self.controller.start_batch([source]))
+            self._wait_worker()
+
+        process_source.assert_called_once()
+        self.assertFalse(process_source.call_args.kwargs["mock"])
 
     def test_changed_content_is_not_skipped(self) -> None:
         """清单记录的是旧内容摘要时，即使还有清单也必须重新处理。"""

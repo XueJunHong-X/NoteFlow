@@ -212,6 +212,10 @@ def _apply_stored_key(config: "AppConfig", raw: dict) -> None:
         config.api_key = plaintext
 
 
+class SecretStorageError(RuntimeError):
+    """密钥无法安全持久化；调用方必须阻止保存，不得静默降级为明文。"""
+
+
 @dataclass
 class AppConfig:
     """界面可编辑的配置项。"""
@@ -360,29 +364,42 @@ class AppConfig:
         return config
 
     def save(self) -> None:
-        """原子写入，避免中途崩溃留下半个 JSON。
+        """原子写入配置；新密钥无法安全保存时抛 SecretStorageError。
 
-        Windows 上 API Key 不落明文：写 api_key_enc（base64 的 DPAPI 密文）与
-        api_key_last4，并把明文 api_key 字段从 JSON 里删掉；
-        其它平台保持旧行为（明文），DPAPI 加密失败时也回退明文并打 warning。
+        Windows 只写 DPAPI 密文与末四位。非 Windows 默认也不落明文；开发或
+        一次性迁移确需明文时，必须显式设置 NOTEFLOW_ALLOW_PLAINTEXT_KEY=1。
+        已有 api_key_enc 且本次未输入新 Key 时保留原密文，不重新加密。
         """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # asdict 只收 dataclass 字段，install_id 这类运行时属性天然不会进 JSON
         data = asdict(self)
         key = (self.api_key or "").strip()
+        allow_plaintext = os.environ.get("NOTEFLOW_ALLOW_PLAINTEXT_KEY", "").strip() == "1"
+
         if key and sys.platform == "win32":
             try:
                 data["api_key_enc"] = base64.b64encode(_dpapi_protect(key.encode("utf-8"))).decode("ascii")
                 data["api_key_last4"] = key[-4:]
                 data.pop("api_key", None)  # 明文字段彻底不落盘
             except Exception as exc:
-                logger.warning("DPAPI 加密失败，本次将以明文保存 API Key：%s", exc)
-                data["api_key"] = key
-                data["api_key_enc"] = ""
-                data["api_key_last4"] = ""
+                logger.error("DPAPI 加密失败，已阻止保存 API Key: %s", exc)
+                raise SecretStorageError(
+                    "Windows 凭据加密失败，设置未保存；请检查系统 DPAPI / 用户配置后重试。"
+                    "原有配置文件未被替换。"
+                ) from exc
+        elif key and not allow_plaintext:
+            if self.api_key_enc:
+                # 界面保留旧 Key 时 load() 已解密到内存；保存其他设置不应丢弃它。
+                data.pop("api_key", None)
+            else:
+                raise SecretStorageError(
+                    "当前平台不支持 DPAPI，默认不保存明文 API Key。"
+                    "可继续使用环境变量 NOTEFLOW_API_KEY，或仅在一次性迁移时显式设置 "
+                    "NOTEFLOW_ALLOW_PLAINTEXT_KEY=1 后保存。"
+                )
         else:
-            if key and sys.platform != "win32":
-                logger.warning("当前平台不支持 DPAPI，API Key 将以明文保存。")
+            if key:
+                logger.warning("已显式允许明文保存 API Key（NOTEFLOW_ALLOW_PLAINTEXT_KEY=1）。")
             data["api_key"] = key
             data["api_key_enc"] = ""
             data["api_key_last4"] = ""

@@ -180,6 +180,7 @@ class RefreshLinksEncodingTests(_TempCase):
             "---\n\n# 极限\n\n导数与极限的关系。\n",
             encoding="utf-8",
         )
+        organizer._record_managed_note_hash(self.settings, self.good)
         self.bad = self.vault / "坏编码.md"
         self.bad.write_bytes(b"\xff\xfe\x00\x00not-utf8")
 

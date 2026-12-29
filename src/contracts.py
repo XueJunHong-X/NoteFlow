@@ -67,6 +67,7 @@ class PageRecord:
     status: str = "ok"
     confidence: float | str | None = CONFIDENCE_UNSUPPORTED
     model: str = ""
+    sha256: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -75,6 +76,7 @@ class PageRecord:
             "status": str(self.status),
             "confidence": self.confidence,
             "model": str(self.model),
+            "sha256": str(self.sha256),
         }
 
     @classmethod
@@ -88,6 +90,7 @@ class PageRecord:
             status=str(data.get("status") or "ok"),
             confidence=_as_confidence(data.get("confidence", CONFIDENCE_UNSUPPORTED)),
             model=str(data.get("model") or ""),
+            sha256=str(data.get("sha256") or ""),
         )
 
 

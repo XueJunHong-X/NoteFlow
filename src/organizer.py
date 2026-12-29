@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
 import json
 import logging
 import os
@@ -86,6 +87,112 @@ IS_WINDOWS = os.name == "nt"
 # 完整路径超过 240 字符就截断文档名，给 .md 与系统余量留空间
 PATH_TRUNCATE_THRESHOLD = 240
 DOC_NAME_MIN_HEAD = 24
+
+
+class ManualEditConflict(RuntimeError):
+    """目标笔记存在未受管的人工修改；本次生成稿已另存，原文件未覆盖。"""
+
+    def __init__(self, target: Path, pending: Path) -> None:
+        self.target = target
+        self.pending = pending
+        super().__init__(
+            f"检测到人工修改，已保留原笔记；本次生成稿另存为 {pending}，请人工合并后再重试: {target}"
+        )
+
+
+def _guard_registry_path(settings: Settings) -> Path:
+    return settings.output_dir / ".noteflow_managed_notes.json"
+
+
+def _load_managed_note_hashes(settings: Settings) -> dict[str, str]:
+    """读取受管文件基线；损坏时返回空表，不阻断笔记归档。"""
+    path = _guard_registry_path(settings)
+    try:
+        data = json.loads(_io_path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(key): str(value) for key, value in data.items() if isinstance(value, str)}
+
+
+def _record_managed_note_hash(settings: Settings, target: Path) -> None:
+    """成功写入后记录文件摘要；登记失败只留痕，不回滚已完成的笔记。"""
+    try:
+        registry_path = _guard_registry_path(settings)
+        items = _load_managed_note_hashes(settings)
+        items[str(_logical_path(target).resolve())] = storage.sha256_file(target)
+        storage.atomic_write_json(_io_path(registry_path), items)
+    except Exception as exc:
+        logger.warning("记录受管笔记摘要失败（不影响本次落盘）: %s", exc)
+
+
+def _managed_write_allowed(settings: Settings, target: Path) -> tuple[bool, str]:
+    """索引/总览/双链的受管写入判定；无基线文件一律视为自定义。"""
+    recorded = _load_managed_note_hashes(settings).get(str(_logical_path(target).resolve()))
+    if not recorded:
+        return False, "unmanaged_existing_file"
+    try:
+        current = storage.sha256_file(target)
+    except OSError as exc:
+        return False, f"unreadable:{exc}"
+    if current != recorded:
+        return False, "manual_edit_or_external_change"
+    return True, "unchanged"
+
+
+def _defer_managed_write(
+    settings: Settings, target: Path, content: str, stage: str, reason: str
+) -> Path:
+    """把未获覆盖许可的自动产物放到 pending，并按单点失败留痕。"""
+    pending = _preserve_without_overwrite(target, content, settings)
+    error = RuntimeError(f"{reason}；自动产物未覆盖原文件，已保存到 {pending}")
+    failure_log.record(settings, target, None, stage, error)
+    logger.warning("%s: %s -> %s", stage, reason, pending)
+    return pending
+
+
+def _preserve_without_overwrite(target: Path, content: str, settings: Settings) -> Path:
+    """把未采用的生成稿放到 vault 外 pending；同内容重复冲突复用同一路径。"""
+    directory = settings.output_dir / "pending"
+    directory.mkdir(parents=True, exist_ok=True)
+    identity = f"{_logical_path(target).resolve()}\0{content}"
+    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
+    candidate = directory / f"{target.stem}-{digest}{target.suffix}"
+    if not _io_path(candidate).exists():
+        storage.atomic_write_text(_io_path(candidate), content)
+    return candidate
+
+
+def _assert_unchanged_before_replace(target: Path, expected_hash: str) -> None:
+    """原子替换前最后核对一次，缩小“检查后被外部编辑”的竞态窗口。"""
+    if storage.sha256_file(target) != expected_hash:
+        raise RuntimeError("写入前检测到笔记刚被外部修改，已中止覆盖")
+
+
+def _check_manual_edit_before_overwrite(target: Path, content: str, settings: Settings) -> str | None:
+    """只有来源匹配且受管摘要未变才允许覆盖；其余情况保留原稿。
+
+    无基线、摘要不符、旧稿不可读都按冲突处理。新生成稿写到 vault 外 pending，
+    同内容复用同一路径；原文件保持逐字节不变。
+    """
+    registry = _load_managed_note_hashes(settings)
+    key = str(_logical_path(target).resolve())
+    recorded = registry.get(key)
+    try:
+        current_hash = storage.sha256_file(target)
+    except OSError as exc:
+        pending = _preserve_without_overwrite(target, content, settings)
+        failure_log.record(settings, target, None, "manual_edit_conflict", exc)
+        raise ManualEditConflict(target, pending) from exc
+
+    if recorded and recorded == current_hash:
+        return current_hash
+
+    reason = "missing_managed_hash" if not recorded else "manual_edit_or_external_change"
+    pending = _preserve_without_overwrite(target, content, settings)
+    failure_log.record(settings, target, None, reason, ManualEditConflict(target, pending))
+    raise ManualEditConflict(target, pending)
 
 
 def _fit_component(name: str, budget: int) -> str:
@@ -414,13 +521,22 @@ def build_note_path(
     return target, subject, course
 
 
-def _pick_target(target: Path, source: str) -> Path:
+def _same_source(existing: dict[str, Any], meta: dict[str, Any]) -> bool:
+    """优先用稳定 source_id 判断同稿；旧笔记缺 ID 时才回退来源文件名。"""
+    existing_id = str(existing.get("source_id") or "").strip()
+    incoming_id = str(meta.get("source_id") or "").strip()
+    if existing_id and incoming_id:
+        return existing_id == incoming_id
+    return str(existing.get("source") or "") == str(meta.get("source") or "")
+
+
+def _pick_target(target: Path, meta: dict[str, Any]) -> Path:
     """同一篇重新处理时覆盖旧文件；不同来源同名时加序号，避免互相覆盖。"""
     if not _io_path(target).exists():
         return target
 
     existing = read_frontmatter(target)
-    if str(existing.get("source") or "") == source:
+    if _same_source(existing, meta):
         return target
 
     index = 2
@@ -428,7 +544,7 @@ def _pick_target(target: Path, source: str) -> Path:
         candidate = target.with_name(f"{target.stem}-{index}{target.suffix}")
         if not _io_path(candidate).exists():
             return candidate
-        if str(read_frontmatter(candidate).get("source") or "") == source:
+        if _same_source(read_frontmatter(candidate), meta):
             return candidate
         index += 1
 
@@ -448,7 +564,7 @@ def archive_note(
     meta = dict(meta)
     target, subject, course = build_note_path(note, meta, settings, document, filename_hint)
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
-    target = _pick_target(target, str(meta.get("source") or ""))
+    target = _pick_target(target, meta)
 
     # 学科降级为标签：写进 frontmatter 的 subject，同时补进 tags 方便检索
     render_note = dict(note)
@@ -508,7 +624,17 @@ def archive_note(
             logger.warning("生成思维导图失败，本篇按无导图输出: %s", exc)
     body = _append_trailing(body, render_note)
 
+    previous_hash = None
+    if _io_path(target).exists():
+        previous_hash = _check_manual_edit_before_overwrite(target, body, settings)
+        if previous_hash is not None:
+            try:
+                _assert_unchanged_before_replace(target, previous_hash)
+            except (OSError, RuntimeError) as exc:
+                pending = _preserve_without_overwrite(target, body, settings)
+                raise ManualEditConflict(target, pending) from exc
     storage.atomic_write_text(_io_path(target), body)
+    _record_managed_note_hash(settings, target)
     if plan.applied:
         logger.info("已注入 %d 条跨笔记双链: %s", len(plan.applied), "，".join(e.stem for e in plan.applied))
     logger.info("笔记已归档: %s（课程: %s，学科标签: %s）", target, course, subject)
@@ -684,6 +810,7 @@ def _read_note_record(path: Path, *, on_error=None) -> linker.NoteRecord | None:
         headings=headings,
         tags=[str(tag) for tag in meta.get("tags") or [] if str(tag).strip()],
         source=str(meta.get("source") or path.name),
+        sha256=storage.sha256_file(path),
     )
 
 
@@ -763,7 +890,13 @@ def refresh_course_index(
 
     target = _course_index_path(course, settings)
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
-    storage.atomic_write_text(_io_path(target), "\n".join(lines).rstrip() + "\n")
+    content = "\n".join(lines).rstrip() + "\n"
+    if _io_path(target).exists():
+        allowed, reason = _managed_write_allowed(settings, target)
+        if not allowed:
+            return _defer_managed_write(settings, target, content, "course_index", reason)
+    storage.atomic_write_text(_io_path(target), content)
+    _record_managed_note_hash(settings, target)
     logger.info("课程索引已更新: %s（%d 篇）", target, len(entries))
     return target
 
@@ -806,7 +939,13 @@ def refresh_overview(settings: Settings, records: list[linker.NoteRecord] | None
 
     target = settings.vault_dir / "课程总览.md"
     _io_path(target).parent.mkdir(parents=True, exist_ok=True)
-    storage.atomic_write_text(_io_path(target), "\n".join(lines).rstrip() + "\n")
+    content = "\n".join(lines).rstrip() + "\n"
+    if _io_path(target).exists():
+        allowed, reason = _managed_write_allowed(settings, target)
+        if not allowed:
+            return _defer_managed_write(settings, target, content, "overview", reason)
+    storage.atomic_write_text(_io_path(target), content)
+    _record_managed_note_hash(settings, target)
     logger.info("课程总览已更新: %s（%d 门课程）", target, total_courses)
     return target
 
@@ -980,7 +1119,7 @@ def _append_trailing(body: str, note: dict[str, Any]) -> str:
 
 
 @_vault_write_locked
-def refresh_links(settings: Settings, vault_dir: Path | None = None) -> int:
+def refresh_links(settings: Settings, vault_dir: Path | None = None, *, force: bool = False) -> int:
     """按当前 vault 全量重算双链（不调模型）。
 
     逐篇归档时只能看到已存在的笔记，重建目录时更会先写入少量笔记。
@@ -1014,7 +1153,13 @@ def refresh_links(settings: Settings, vault_dir: Path | None = None) -> int:
                 ) + "\n"
             body = _append_trailing(body, note)
             if body != _io_path(record.path).read_text(encoding="utf-8"):
+                if _io_path(record.path).exists() and not force:
+                    allowed, reason = _managed_write_allowed(settings, record.path)
+                    if not allowed:
+                        _defer_managed_write(settings, record.path, body, "refresh_links", reason)
+                        continue
                 storage.atomic_write_text(_io_path(record.path), body)
+                _record_managed_note_hash(settings, record.path)
                 updated += 1
         except Exception as exc:  # 单篇失败继续刷新其余笔记
             failure_log.record(settings, record.path, None, "refresh_links", exc)

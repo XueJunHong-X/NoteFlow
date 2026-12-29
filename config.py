@@ -198,6 +198,8 @@ class Settings:
     write_retry_jitter: bool = True
     # 识别并发：1=串行，2/4=并行。遇到 429 会自动降到 1，稳定后再逐步升回。
     recognize_concurrency: int = 2
+    # 监听同一文件版本的自动尝试上限；达到后停止重试，避免反复识别产生费用
+    watch_retry_max_attempts: int = 3
     # 额外的清理保护目录（真实 vault/output 已自动保护）；多个路径用 os.pathsep 分隔
     cleanup_protected_roots: tuple[str, ...] = ()
     max_image_side: int = 1800
@@ -296,6 +298,7 @@ class Settings:
             write_retry_jitter=_env_bool("NOTEFLOW_WRITE_RETRY_JITTER", True),
             cleanup_protected_roots=_env_path_list("NOTEFLOW_CLEANUP_PROTECTED_ROOTS"),
             recognize_concurrency=_clamp_concurrency(_env_int("NOTEFLOW_CONCURRENCY", 2)),
+            watch_retry_max_attempts=max(1, _env_int("NOTEFLOW_WATCH_RETRY_MAX", 3)),
             max_image_side=_env_int("NOTEFLOW_MAX_IMAGE_SIDE", 1800),
             jpeg_quality=_env_int("NOTEFLOW_JPEG_QUALITY", 90),
             keep_temp=_env_bool("NOTEFLOW_KEEP_TEMP", False),

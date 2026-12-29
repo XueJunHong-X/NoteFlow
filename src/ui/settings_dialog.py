@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
+from src import appconfig
 from src.appconfig import AppConfig
 from src.controller import check_update, test_connection
 from src.manifest import app_version
@@ -601,6 +602,8 @@ class SettingsDialog(tk.Toplevel):
             api_base=base.rstrip("/"),
             model=model,
             api_key=key,
+            api_key_enc=self._config.api_key_enc if key == self._initial_key else "",
+            api_key_last4=self._config.api_key_last4 if key == self._initial_key else "",
             api_key_verified=verified,
             api_key_verified_at=verified_at,
             offline_mode=self._config.offline_mode,
@@ -613,6 +616,19 @@ class SettingsDialog(tk.Toplevel):
         )
         try:
             new_config.save()
+        except appconfig.SecretStorageError as exc:
+            # 仅当前进程继续使用新 Key；不替换磁盘配置，也不关闭设置窗口。
+            self._config.api_key = key
+            self._config.api_key_enc = ""
+            self._config.api_key_last4 = ""
+            self._config.api_key_verified = verified
+            self._config.api_key_verified_at = verified_at
+            if self._on_saved is not None:
+                self._on_saved(self._config)
+            self._error(
+                f"{exc}\n新 Key 仅在本次会话有效，重启后不保留；其他设置也未保存。"
+            )
+            return
         except OSError as exc:
             self._error(f"配置写入失败：{exc}")
             return

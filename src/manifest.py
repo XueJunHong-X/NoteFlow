@@ -167,8 +167,13 @@ def _migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
     return contracts.ManifestV2.from_dict(upgraded).as_dict()
 
 
-def read_manifest(output_dir: Path, source_id: str) -> dict[str, Any] | None:
-    """读清单；schema 1 自动迁移并原子重写，损坏或未知 schema 返回 None。"""
+def read_manifest(
+    output_dir: Path, source_id: str, *, migrate: bool = True
+) -> dict[str, Any] | None:
+    """读清单；默认把 schema 1 自动迁移并原子重写，损坏或未知 schema 返回 None。
+
+    ``migrate=False`` 供完成判定等只读查询使用：返回内存迁移结果但不改写原文件。
+    """
     path = manifest_path(Path(output_dir), source_id)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -184,11 +189,12 @@ def read_manifest(output_dir: Path, source_id: str) -> dict[str, Any] | None:
         return data
     if schema == LEGACY_SCHEMA:
         migrated = _migrate_v1(data)
-        try:
-            storage.atomic_write_json(path, migrated)
-        except OSError as exc:
-            # 迁移写盘失败不能阻断读取，本次按迁移后的内存结果继续
-            logger.warning("旧版清单迁移后重写失败（本次仍按迁移结果读取）: %s", exc)
+        if migrate:
+            try:
+                storage.atomic_write_json(path, migrated)
+            except OSError as exc:
+                # 迁移写盘失败不能阻断读取，本次按迁移后的内存结果继续
+                logger.warning("旧版清单迁移后重写失败（本次仍按迁移结果读取）: %s", exc)
         return migrated
 
     logger.debug("未知清单 schema=%s，按缺失处理: %s", schema, path)
@@ -228,6 +234,9 @@ def already_done(output_dir: Path, source: Path, *, digest: str | None = None) -
     先按 source_id 路径指纹命中（兼容旧清单），再用 source_sha256 确认内容确实没变；
     路径指纹没命中时（同内容换名复制）再查一次内容索引，避免重复识别与计费。
     没有摘要的旧清单不会命中，避免把没处理完的文件误判成已完成。
+
+    注意：这是清单层的宽松历史查询。运行时入口应使用 ``can_skip``，额外核对
+    目标库、识别模式、页完整性与笔记产物，避免 mock 或缺证据记录阻断真实导入。
     """
     try:
         source = Path(source)
@@ -243,3 +252,132 @@ def already_done(output_dir: Path, source: Path, *, digest: str | None = None) -
             return True
 
     return _done_by_digest(Path(output_dir), current)
+
+
+def _same_vault(record: dict[str, Any], vault_dir: Path) -> bool:
+    """清单目标库必须与当前库一致；旧记录缺 vault_dir 时不能自动跳过。"""
+    recorded = str(record.get("vault_dir") or "").strip()
+    if not recorded:
+        return False
+    try:
+        return _norm_path(Path(recorded)) == _norm_path(Path(vault_dir))
+    except (OSError, ValueError):
+        return False
+
+
+def _completion_reason(record: dict[str, Any], *, vault_dir: Path, recognition_mode: str, digest: str) -> str:
+    """检查单条清单是否具备运行时跳过所需的全部证据。"""
+    if record.get("status") != contracts.STATUS_DONE:
+        return f"status_{record.get('status') or 'unknown'}"
+    if str(record.get("recognition_mode") or "") != recognition_mode:
+        return "recognition_mode_mismatch"
+    if not _same_vault(record, vault_dir):
+        return "vault_mismatch"
+    if str(record.get("source_sha256") or "") != digest:
+        return "source_digest_mismatch"
+
+    try:
+        pages_total = int(record.get("pages_total") or 0)
+        pages_ok = int(record.get("pages_ok") or 0)
+        pages_failed = int(record.get("pages_failed") or 0)
+    except (TypeError, ValueError):
+        return "page_count_invalid"
+    notes = [str(item) for item in (record.get("notes") or []) if str(item).strip()]
+    if pages_total <= 0 or pages_ok != pages_total or pages_failed != 0 or not notes:
+        return "incomplete_pages"
+
+    page_rows = [item for item in (record.get("pages") or []) if isinstance(item, dict)]
+    if len(page_rows) != pages_total or any(
+        str(item.get("status") or "ok") != "ok" or not str(item.get("note") or "")
+        for item in page_rows
+    ):
+        return "page_evidence_incomplete"
+
+    for note in notes:
+        try:
+            if not storage._extended_path(Path(note)).is_file():
+                return "note_missing"
+        except OSError:
+            return "note_unreadable"
+    return "complete"
+
+
+def _records_by_digest(output_dir: Path, digest: str) -> list[dict[str, Any]]:
+    """列出同内容的历史 done 记录，供换名复制后的严格判重复用。"""
+    records: list[dict[str, Any]] = []
+    directory = manifest_dir(Path(output_dir))
+    if not digest or not directory.is_dir():
+        return records
+    for path in sorted(directory.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("source_id") != path.stem:
+            continue
+        if data.get("status") == contracts.STATUS_DONE and data.get("source_sha256") == digest:
+            records.append(data)
+    return records
+
+
+def completion_status(
+    output_dir: Path,
+    source: Path,
+    *,
+    vault_dir: Path | str,
+    recognition_mode: str,
+    digest: str | None = None,
+) -> tuple[bool, str]:
+    """统一运行时完成判定，返回 ``(可否跳过, 原因码)``。
+
+    只有同目标库、同识别模式、done、页数完整、来源摘要一致且全部笔记
+    仍存在的记录才可跳过。旧清单缺这些证据时返回具体原因，调用方默认
+    重新处理；本函数只读，不迁移或写回清单。
+    """
+    try:
+        source = Path(source)
+        current = digest if digest is not None else storage.sha256_file(source)
+        source_id = source_id_for(source)
+    except OSError:
+        return False, "source_unreadable"
+
+    record = read_manifest(Path(output_dir), source_id, migrate=False)
+    candidates = [record] if record else []
+    known_ids = {str(item.get("source_id")) for item in candidates}
+    for candidate in _records_by_digest(Path(output_dir), current):
+        if candidate.get("source_id") not in known_ids:
+            candidates.append(candidate)
+            known_ids.add(str(candidate.get("source_id")))
+
+    reasons: list[str] = []
+    for candidate in candidates:
+        reason = _completion_reason(
+            candidate,
+            vault_dir=Path(vault_dir),
+            recognition_mode=recognition_mode,
+            digest=current,
+        )
+        if reason == "complete":
+            return True, reason
+        reasons.append(reason)
+    if not candidates:
+        return False, "missing_manifest"
+    return False, "+".join(dict.fromkeys(reasons))
+
+
+def can_skip(
+    output_dir: Path,
+    source: Path,
+    *,
+    vault_dir: Path | str,
+    recognition_mode: str,
+    digest: str | None = None,
+) -> bool:
+    """``completion_status`` 的布尔便捷入口；原因日志由调用方按需记录。"""
+    return completion_status(
+        output_dir,
+        source,
+        vault_dir=vault_dir,
+        recognition_mode=recognition_mode,
+        digest=digest,
+    )[0]

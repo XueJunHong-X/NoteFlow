@@ -390,7 +390,8 @@ def build_monthly(
         manifest_dir = Path(manifest_dir)
 
     notes = _collect_notes(vault)
-    manifests = _load_manifests(manifest_dir)
+    all_manifests = _load_manifests(manifest_dir)
+    manifests = [item for item in all_manifests if _manifest_belongs_to_vault(item, vault)]
     confidence_map = _manifest_confidence(manifests)
 
     start = date(year, month_number, 1)
@@ -518,6 +519,35 @@ def build_monthly(
             "notes_without_date": sum(1 for note in notes if note.get("created") is None),
         },
     }
+
+
+def _manifest_belongs_to_vault(manifest: dict[str, Any], vault: Path) -> bool:
+    """清单只归属于其写入时的目标库；缺 vault_dir 时用笔记路径兜底。
+
+    旧清单没有 vault_dir 但 notes 仍在当前库内时保留统计；两者都无法证明
+    归属的记录不进入单库月报，避免共享 output 目录把多个库混在一起。
+    """
+    try:
+        root = vault.resolve()
+    except OSError:
+        root = vault.absolute()
+    recorded = str(manifest.get("vault_dir") or "").strip()
+    if recorded:
+        try:
+            return Path(recorded).resolve() == root
+        except OSError:
+            return False
+
+    notes = [str(item) for item in (manifest.get("notes") or []) if str(item).strip()]
+    if not notes:
+        return False
+    for raw in notes:
+        try:
+            Path(raw).resolve().relative_to(root)
+            return True
+        except (OSError, ValueError):
+            continue
+    return False
 
 
 def _is_review_note(note: dict[str, Any]) -> bool:

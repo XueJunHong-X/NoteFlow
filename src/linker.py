@@ -82,6 +82,7 @@ class NoteRecord:
     headings: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     source: str = ""
+    sha256: str = ""
 
 
 @dataclass(frozen=True)

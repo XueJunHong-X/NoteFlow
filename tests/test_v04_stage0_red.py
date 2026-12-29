@@ -121,8 +121,13 @@ def _write_manifest(
     pages_ok: int = 1,
     pages_failed: int = 0,
     vault_dir: Path | None = None,
+    finished_at: str | None = None,
 ) -> None:
-    manifest.write_manifest(
+    note_path = Path(vault_dir or settings.vault_dir) / "old.md"
+    if pages_ok:
+        note_path.parent.mkdir(parents=True, exist_ok=True)
+        note_path.write_text("---\ntitle: old ---\n", encoding="utf-8")
+    target = manifest.write_manifest(
         settings.output_dir,
         source,
         source_id=source_id,
@@ -134,10 +139,14 @@ def _write_manifest(
         status=status,
         started_at="2026-12-29T09:00:00",
         vault_dir=str(vault_dir or settings.vault_dir),
-        notes=[str(settings.vault_dir / "old.md")] if pages_ok else [],
+        notes=[str(note_path)] if pages_ok else [],
         source_sha256=storage.sha256_file(source),
         model="test-model",
     )
+    if target and finished_at:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+        payload["finished_at"] = finished_at
+        target.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
 class Stage0RiskTests(unittest.TestCase):
@@ -151,14 +160,8 @@ class Stage0RiskTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    @unittest.expectedFailure
     def test_mock_done_manifest_does_not_skip_real_import(self) -> None:
-        """风险 1：mock-done 记录阻断真实导入。
-
-        解除条件：CLI / Controller 的真实识别入口只复用与本次识别模式相符的
-        done 结果（或明确提供“重新真实识别”路径）；mock / dry-run 的完成记录
-        不得让 real 模式跳过。届时 ``_run_once`` 应调用一次 process_source。
-        """
+        """风险 1（T1-2）：CLI 的 mock-done 记录不得阻断真实导入。"""
         source_id = manifest.source_id_for(self.source)
         _write_manifest(
             self.settings,
@@ -174,15 +177,8 @@ class Stage0RiskTests(unittest.TestCase):
 
         process.assert_called_once()
 
-    @unittest.expectedFailure
     def test_same_basename_from_different_sources_does_not_overwrite(self) -> None:
-        """风险 2：不同目录的同名来源、不同内容互相覆盖。
-
-        main.py 对单图写入 frontmatter 的 source 只有文件名；source_id 才能区分
-        两个真实来源。解除条件：归档目标选择同时核对稳定来源身份（必要时在
-        frontmatter 保留 source_id），同名但 source_id / 内容不同必须另存，
-        且第一篇正文保持原样。
-        """
+        """风险 2（T1-4）：source_id 不同的同名来源另存，第一篇正文不变。"""
         first = organizer.archive_note(
             _note("同名笔记", "来自目录 A"),
             {
@@ -208,24 +204,51 @@ class Stage0RiskTests(unittest.TestCase):
         self.assertIn("来自目录 A", first.read_text(encoding="utf-8"))
         self.assertIn("来自目录 B", second.read_text(encoding="utf-8"))
 
-    @unittest.expectedFailure
     def test_rearchive_preserves_manual_edit_inside_generated_section(self) -> None:
-        """风险 3：人工补充在同一来源重新归档时丢失。
-
-        现实现只保留思维导图之后的 trailing_lines；本用例把人工段落补在生成
-        小节内。解除条件：同来源重归档能保留用户对正文的手工增改，或在覆盖前
-        提供可恢复的合并 / 备份机制，使该段落不丢失。
-        """
-        meta = {"source": "manual.png", "course": "数学"}
+        """风险 3（T1-4）：人工修改不被覆盖，新生成稿进入库外 pending。"""
+        meta = {"source": "manual.png", "source_id": "manual-source", "course": "数学"}
         target = organizer.archive_note(_note(), meta, self.settings)
         original = target.read_text(encoding="utf-8")
         edited = original.replace("原始正文", "原始正文\n\n人工补充：不要在重新识别时丢掉我。")
         self.assertNotEqual(edited, original)
         target.write_text(edited, encoding="utf-8")
 
-        organizer.archive_note(_note(), meta, self.settings)
+        with self.assertRaises(organizer.ManualEditConflict) as caught:
+            organizer.archive_note(_note("阶段 0 标题", "重新识别的新正文"), meta, self.settings)
 
         self.assertIn("人工补充：不要在重新识别时丢掉我。", target.read_text(encoding="utf-8"))
+        pending = caught.exception.pending
+        self.assertTrue(pending.is_file())
+        self.assertIn("重新识别的新正文", pending.read_text(encoding="utf-8"))
+        self.assertNotIn("人工补充：不要在重新识别时丢掉我。", pending.read_text(encoding="utf-8"))
+        with self.assertRaises(organizer.ManualEditConflict) as repeated:
+            organizer.archive_note(_note("阶段 0 标题", "重新识别的新正文"), meta, self.settings)
+        self.assertEqual(repeated.exception.pending, pending, "相同冲突不得重复生成副本")
+
+    def test_unmodified_rearchive_updates_but_missing_history_is_deferred(self) -> None:
+        """T1-4：未改受管稿可更新；缺历史记录的旧稿不覆盖，进入 pending。"""
+        meta = {"source": "repeat.png", "source_id": "repeat-source", "course": "数学"}
+        target = organizer.archive_note(_note(content="第一次识别"), meta, self.settings)
+        organizer.archive_note(_note(content="第二次识别"), meta, self.settings)
+        self.assertIn("第二次识别", target.read_text(encoding="utf-8"))
+
+        legacy_meta = {"source": "legacy.png", "course": "数学"}
+        legacy = organizer.archive_note(_note("旧稿", "旧正文"), legacy_meta, self.settings)
+        registry_path = organizer._guard_registry_path(self.settings)
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        registry.pop(str(legacy.resolve()))
+        registry_path.write_text(json.dumps(registry), encoding="utf-8")
+        legacy.write_text(
+            legacy.read_text(encoding="utf-8") + "\n旧稿人工补充\n", encoding="utf-8"
+        )
+
+        before = legacy.read_bytes()
+        with self.assertRaises(organizer.ManualEditConflict):
+            organizer.archive_note(_note("旧稿", "更新正文"), legacy_meta, self.settings)
+        self.assertEqual(legacy.read_bytes(), before)
+        pending = list((self.settings.output_dir / "pending").glob("旧稿-*.md"))
+        self.assertEqual(len(pending), 1)
+        self.assertIn("更新正文", pending[0].read_text(encoding="utf-8"))
 
     def _assert_watch_retry_for_status(self, status: str, pages_ok: int, pages_failed: int) -> bool:
         """跑一次真实 watcher worker；返回未变化文件再次 submit 后是否仍排队。"""
@@ -263,28 +286,49 @@ class Stage0RiskTests(unittest.TestCase):
         finally:
             folder.stop()
 
-    @unittest.expectedFailure
     def test_watch_retries_partial_and_zero_output_results(self) -> None:
-        """风险 4：监听部分产出 / 零产出后，文件不变就不再重试。
-
-        两种状态都执行：partial=1 成功 + 1 失败；failed=0 成功 + 1 失败。
-        解除条件：只有完整 done（且笔记产物仍有效）才写“已处理”注册表；
-        partial / failed / 零产出在再次发现同一文件或点击重试时必须可重新入队。
-        """
+        """风险 4（T1-3）：partial / failed 不写已处理缓存，再次事件可重试。"""
         outcomes = {
             status: self._assert_watch_retry_for_status(status, pages_ok, pages_failed)
             for status, pages_ok, pages_failed in (("partial", 1, 1), ("failed", 0, 1))
         }
         self.assertEqual(outcomes, {"partial": True, "failed": True})
 
-    @unittest.expectedFailure
-    def test_monthly_report_excludes_manifests_from_another_vault(self) -> None:
-        """风险 5：月报混库：当前 vault 计入了旧 vault 的页数和失败记录。
+    def test_watch_retry_limit_stops_and_survives_restart(self) -> None:
+        """T1-3：达到上限后不再入队，重试次数落盘且可发送可见通知。"""
+        root = self.root / "retry-limit"
+        root.mkdir()
+        settings = _settings(root)
+        settings.watch_retry_max_attempts = 2
+        source = settings.watch_dir / "limited.png"
+        source.write_bytes(b"limited-source")
+        calls: list[Path] = []
+        exhausted: list[tuple[Path, int]] = []
 
-        解除条件：build_monthly / 界面数据源按 manifest.vault_dir 或 notes 路径
-        过滤当前 vault；切换笔记库后，其他库的 pages_ok、processing_days、
-        recent_failures 不得混入。显式 --manifest-dir 的跨库用途需另行明确。
-        """
+        def processor(path: Path) -> None:
+            calls.append(path)
+
+        folder = watcher.FolderWatcher(settings, processor=processor)
+        folder.on_retry_exhausted = lambda path, attempts: exhausted.append((path, attempts))
+        folder._worker.start()
+        try:
+            for _ in range(2):
+                folder.submit(source)
+                folder._queue.join()
+            folder.submit(source)
+            self.assertEqual(len(calls), 2, "第三次发现不得再次调用处理器")
+            self.assertEqual(exhausted, [(source.resolve(), 2)])
+        finally:
+            folder.stop()
+
+        restarted = watcher.FolderWatcher(settings, processor=processor)
+        with mock.patch.object(restarted._queue, "put") as put:
+            restarted.submit(source)
+            put.assert_not_called()
+        self.assertEqual(restarted._retry_registry.attempts(source), 2)
+
+    def test_monthly_report_excludes_manifests_from_another_vault(self) -> None:
+        """风险 5（M4 单库口径提前落地）：页数、处理天数、失败均不跨库。"""
         current = self.root / "current-vault"
         current.mkdir()
         (current / "current.md").write_text(
@@ -308,6 +352,7 @@ class Stage0RiskTests(unittest.TestCase):
             pages_ok=7,
             pages_failed=2,
             vault_dir=old_vault,
+            finished_at="2026-12-29T09:01:00",
         )
 
         data = report.build_monthly(
@@ -317,16 +362,11 @@ class Stage0RiskTests(unittest.TestCase):
         )
 
         self.assertEqual(data["kpi"]["pages"], 1, "旧库的 7 页不得计入当前库")
+        self.assertEqual(data["kpi"]["processing_days"], 1, "旧库处理天数不得计入当前库")
         self.assertEqual(data["recent_failures"], [], "旧库失败记录不得计入当前库")
 
-    @unittest.expectedFailure
     def test_index_overview_and_link_refresh_preserve_existing_user_content(self) -> None:
-        """风险 6：索引 / 总览 / 双链刷新无条件覆盖已有 vault 内容。
-
-        解除条件：指向已有 vault 时，自动索引与总览需识别并保留用户内容（或在
-        覆盖前明确备份 / 取得确认）；全量双链刷新不得丢弃用户笔记的未知
-        frontmatter 字段与手工内容。本用例的三个标记都必须保留。
-        """
+        """风险 6（T1-5）：未登记的索引/总览/用户笔记不得被自动覆盖。"""
         course_dir = self.settings.vault_dir / "数学"
         course_dir.mkdir(parents=True)
         index = course_dir / "数学 索引.md"
@@ -366,14 +406,8 @@ class Stage0RiskTests(unittest.TestCase):
         }
         self.assertEqual(preserved, {"index": True, "overview": True, "links": True})
 
-    @unittest.expectedFailure
     def test_dpapi_failure_is_not_saved_as_plaintext_with_encrypted_message(self) -> None:
-        """风险 7：DPAPI 失败回退明文，设置弹窗仍称“已加密保存”。
-
-        解除条件：加密失败时不得静默落明文；应阻止保存、要求用户明确选择降级，
-        并让持久化状态与 UI 文案一致。本用例同时检查磁盘没有 api_key 明文，
-        且成功弹窗不得再声称已完成 DPAPI 加密。
-        """
+        """风险 7（T1-1）：DPAPI 失败阻止保存，原配置不变且无成功提示。"""
         app_dir = self.root / "appdata"
         key = "sk-stage0-secret"
 
@@ -387,6 +421,8 @@ class Stage0RiskTests(unittest.TestCase):
         config = SimpleNamespace(
             output_dir=str(self.settings.output_dir),
             api_key="",
+            api_key_enc="",
+            api_key_last4="",
             api_key_verified=False,
             api_key_verified_at="",
             offline_mode=False,
@@ -412,10 +448,15 @@ class Stage0RiskTests(unittest.TestCase):
             _tested_key=None,
             _initial_key="",
             _on_saved=None,
-            _error=lambda text: self.fail(f"设置保存出现错误：{text}"),
+            errors=[],
             _close=lambda: None,
         )
         messages = []
+        dialog._error = lambda text: dialog.errors.append(str(text))
+        config_path = app_dir / "config.json"
+        app_dir.mkdir(parents=True, exist_ok=True)
+        original_bytes = b'{"api_key": "old-setting"}\n'
+        config_path.write_bytes(original_bytes)
         settings_dialog = _load_settings_dialog()
 
         with (
@@ -430,14 +471,34 @@ class Stage0RiskTests(unittest.TestCase):
             mock.patch.object(settings_dialog.SettingsDialog, "_close", return_value=None),
         ):
             settings_dialog.SettingsDialog._save(dialog)
-            saved = json.loads((app_dir / "config.json").read_text(encoding="utf-8"))
 
-        problems = []
-        if saved.get("api_key") == key:
-            problems.append("DPAPI 失败后静默保存了明文")
-        if any("已加密保存" in str(message) for message in messages):
-            problems.append("明文降级时 UI 仍声称已加密")
-        self.assertEqual(problems, [], "；".join(problems))
+        self.assertEqual(config_path.read_bytes(), original_bytes, "加密失败不得替换原配置")
+        self.assertEqual(messages, [], "保存失败不得显示成功提示")
+        self.assertEqual(len(dialog.errors), 1)
+        self.assertIn("加密失败", dialog.errors[0])
+        self.assertIn("仅在本次会话有效", dialog.errors[0])
+        self.assertEqual(config.api_key, key, "当前会话应保留新 Key 供本次识别")
+        self.assertEqual(config.api_key_enc, "")
+
+    def test_non_windows_plaintext_requires_explicit_opt_in(self) -> None:
+        """T1-1：非 Windows 默认拒绝明文；显式环境变量只用于一次性迁移。"""
+        path = self.root / "appdata" / "config.json"
+        config = appconfig.AppConfig(api_key="sk-secret")
+        with (
+            mock.patch.object(sys, "platform", "linux"),
+            mock.patch.object(appconfig, "app_data_dir", return_value=path.parent),
+            mock.patch.dict("os.environ", {}, clear=False),
+        ):
+            import os
+
+            os.environ.pop("NOTEFLOW_ALLOW_PLAINTEXT_KEY", None)
+            with self.assertRaises(appconfig.SecretStorageError):
+                config.save()
+            self.assertFalse(path.exists())
+
+            os.environ["NOTEFLOW_ALLOW_PLAINTEXT_KEY"] = "1"
+            config.save()
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["api_key"], "sk-secret")
 
     @unittest.expectedFailure
     def test_mock_pipeline_emits_markdown_to_output_notes(self) -> None:

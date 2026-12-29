@@ -374,11 +374,20 @@ class Controller:
                 break
             self._emit("file", {"name": source.name, "index": index, "total": len(paths)})
 
-            if manifest.already_done(settings.output_dir, source):
-                # 同一文件内容已完整处理过：不重复识别，也不重复计费
+            recognition_mode = "mock" if offline else "real"
+            skip, reason = manifest.completion_status(
+                settings.output_dir,
+                source,
+                vault_dir=settings.vault_dir,
+                recognition_mode=recognition_mode,
+            )
+            if skip:
+                # 同一目标库、同一模式且产物完整：不重复识别，也不重复计费
                 stats.skipped += 1
                 logger.info("已处理完成且内容未变（sha256 一致），跳过: %s", source.name)
                 continue
+            if reason != "missing_manifest":
+                logger.info("完成记录不足以跳过（%s），本次重新处理: %s", reason, source.name)
 
             def progress(src, page, total, stage, error=None, _index=index):
                 self._on_progress(src, page, total, stage, error, stats, _index, len(paths))
@@ -577,7 +586,12 @@ class Controller:
         self._watch_settings = settings
         self._watch_offline = not settings.api_key
         self._watch_generation = self.bump_generation()
-        self._watcher = FolderWatcher(settings, processor=self._watch_processor)
+        self._watcher = FolderWatcher(
+            settings,
+            processor=self._watch_processor,
+            recognition_mode="mock" if self._watch_offline else "real",
+        )
+        self._watcher.on_retry_exhausted = self._on_watch_retry_exhausted
         try:
             self._watcher.start()
         except Exception as exc:
@@ -628,6 +642,22 @@ class Controller:
             raise
         finally:
             self._emit("stats", {"watch": True, **stats.as_dict()})
+
+    def _on_watch_retry_exhausted(self, path: Path, attempts: int) -> None:
+        """监听达到自动重试上限：发可见通知并加入失败列表，不继续计费。"""
+        message = f"{path.name} 已自动尝试 {attempts} 次仍未完整完成，已停止重试；请检查失败明细后手动重试。"
+        self._failures.append(FailureItem(source=Path(path), reason=message, detail="watch_retry_exhausted"))
+        self._emit("notice", {"level": "warn", "text": message})
+        self._emit(
+            "failure",
+            {
+                "source": str(path),
+                "name": path.name,
+                "page": None,
+                "reason": message,
+                "detail": "watch_retry_exhausted",
+            },
+        )
 
     def stop_watch(self) -> None:
         watcher = self._watcher
