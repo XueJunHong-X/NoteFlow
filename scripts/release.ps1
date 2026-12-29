@@ -60,20 +60,24 @@ $PackageDir = Join-Path $Temp "NoteFlow"
 
 try {
     # ------------------------------------------------------------ 2. README 附件名/大小/SHA-256
-    $blockPattern = "(?s)NoteFlow-v$([regex]::Escape($Version))-win64\.zip(.{0,800}?)SHA-256\s*\|\s*``([0-9a-fA-F]{64})``"
-    $blockMatch = [regex]::Match($Readme, $blockPattern)
-    if (-not $blockMatch.Success) {
+    # 当前表格把「N 字节」和「SHA-256 `hex`」写在同一个单元格，中间没有额外的
+    # 「大小 |」列；因此按包含附件名的那一整行取值，不能依赖旧版列布局或固定字符窗口。
+    $readmeLine = $Readme -split "\r?\n" | Where-Object {
+        $_ -match [regex]::Escape("NoteFlow-v$Version-win64.zip") -and $_ -match "SHA-256"
+    } | Select-Object -First 1
+    if (-not $readmeLine) {
         Add-Result "README" "附件名/大小/SHA-256" $false "README 未登记 v$Version 的附件信息（附件名、大小、SHA-256）"
     } else {
-        $ReadmeHash = $blockMatch.Groups[2].Value.ToLower()
-        $sizeMatch = [regex]::Match($blockMatch.Groups[1].Value, "大小\s*\|\s*([0-9,]+)\s*字节")
+        $sizeMatch = [regex]::Match($readmeLine, "([0-9][0-9,]*)\s*字节")
+        $hashMatch = [regex]::Match($readmeLine, 'SHA-256\s*`([0-9a-fA-F]{64})`')
         $ReadmeSize = if ($sizeMatch.Success) { [int64]($sizeMatch.Groups[1].Value -replace ",", "") } else { -1 }
+        $ReadmeHash = if ($hashMatch.Success) { $hashMatch.Groups[1].Value.ToLower() } else { "未登记" }
         $ActualSize = (Get-Item $ZipPath).Length
         $ActualHash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLower()
 
-        Add-Result "README" "附件名" $Readme.Contains("NoteFlow-v$Version-win64.zip") "README 需包含 $ExpectedName"
+        Add-Result "README" "附件名" $readmeLine.Contains("NoteFlow-v$Version-win64.zip") "README 需包含 $ExpectedName"
         Add-Result "README" "附件大小" ($ReadmeSize -eq $ActualSize) "README $ReadmeSize 字节，实际 $ActualSize 字节"
-        Add-Result "README" "附件 SHA-256" ($ReadmeHash -eq $ActualHash) "README $ReadmeHash，实际 $ActualHash"
+        Add-Result "README" "附件 SHA-256" ($hashMatch.Success -and $ReadmeHash -eq $ActualHash) "README $ReadmeHash，实际 $ActualHash"
     }
 
     # ------------------------------------------------------------ 3. VERSION.txt 进包

@@ -71,7 +71,7 @@ README 只展示当前版本，`build.ps1` 读取它写入包内 `VERSION.txt` /
 | 版本源 | `VERSION` = `0.3.1` |
 | Windows 安装包 | [`NoteFlow-v0.3.1-win64.zip`](../../releases/tag/v0.3.1)（87,568,242 字节 / 约 83.51 MiB，1,192 个条目；SHA-256 `733d09829318b0246dc0bde19a355cefbda747ba479676b127a2eed951073ec4`，来自 [Build Windows 运行 51759515867](https://github.com/XueJunHong-X/NoteFlow/actions/runs/51759515867)；v0.3.0 CI 构建包为 87,565,147 字节，SHA-256 见 `deliverables/SHA256SUMS.txt`） |
 | 离线交互演示包 | `NoteFlow-v0.3.0-demo.zip`（67,337 字节，仅含单文件 `index.html`）SHA-256 `ec23a2d14d0a890387c80cfd45cb8b1ec6fcb3ca6bf559c6210a71ef8be73b56` |
-| 交互演示页（仓库内） | [`docs/demo/index.html`](docs/demo/index.html)（139,460 字节，单文件内联 CSS/JS）SHA-256 `74f926efbd06a77f9d8a58f78696dbf47bf23428742e999f4861fe113c13cb44` |
+| 交互演示页（仓库内） | [`docs/demo/index.html`](docs/demo/index.html)（140,042 字节，单文件内联 CSS/JS；工作树与 HEAD blob 一致，LF）SHA-256 `b6a8a11d8b6049953680aeed9c43c28311060365051a7ea350bbe641286dca90` |
 | 对比页（仓库内） | [`docs/materials/structured-vs-transcript.html`](docs/materials/structured-vs-transcript.html) SHA-256 `751dfedcbad7c35402c09b2e99afd00e996e2dbef49152db5cde85515fb271a3` |
 | 交付 bundle | `release-0.3.0-delivery.bundle`（含完整 `main` 与 `release/0.3.0`）；SHA-256 记录在交付回执与 `deliverables/SHA256SUMS.txt`（bundle 无法内嵌自身哈希） |
 
@@ -192,6 +192,14 @@ python demo.py           # 命令行一键演示：无 Key 自动走离线示例
 python main.py --once    # 命令行单次处理
 ```
 
+运行测试：
+
+```powershell
+python -m pytest -q
+```
+
+测试文件数量按当前检出分支的 `tests/test_*.py` 实际计数，不跨分支写死：`main`（v0.3.1 基线）为 **13 个**；`feat/goodnotes-compose` 因新增 `test_goodnotes_compose.py`、`test_naming.py` 为 **15 个**。阶段 0 的八项风险使用独立的预期失败用例标记，解除条件见各用例 docstring；它们计入测试项数，但不计入“已修复风险”。
+
 ### 命令行参数（仍然全部可用）
 
 | 参数 | 作用 |
@@ -301,7 +309,7 @@ v0.3.0 CI 构建包为 87,565,147 字节（SHA-256 见 `deliverables/SHA256SUMS.
 │   │   ├── 高等数学 索引.md
 │   │   └── 常用函数的n阶导数公式.md
 │   └── 未分类/                 ← 推不出课程时的兜底，不影响落盘
-├── notes/                     ← 渲染后的 Markdown 原始产物
+├── notes/                     ← 默认重建输入目录；当前正常识别链路尚不写入（已知风险）
 ├── preprocessed/              ← 预处理后的图片（排查质量问题用）
 ├── pages/                     ← PDF / .goodnotes 拆页中间图
 └── failures.jsonl             ← 失败留痕：一行一条 JSON
